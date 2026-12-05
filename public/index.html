@@ -26,7 +26,12 @@
 <option value="604800" selected>7 天</option>
 <option value="2592000">30 天</option>
 <option value="7776000">90 天</option>
-</select></div>
+<option value="custom">自定义…</option>
+</select>
+<div id="自定义过期" style="display:none;margin-top:8px">
+<div class="row"><div><input type="number" id="自定义数值" min="1" step="any" placeholder="数字"></div>
+<div><select id="自定义单位"><option value="60">分钟</option><option value="3600">小时</option><option value="86400" selected>天</option></select></div></div>
+<p class="提示">最少 1 分钟，最长 90 天。</p></div></div>
 </div>
 <div class="row">
 <div><label for="访问密码">访问密码（可选）</label>
@@ -72,6 +77,6 @@
 读取原文：打开 /短链；查看页：/d/短链；渲染文章：/a/短链；跳转：/u/短链；元数据：/m/短链。</p>
 </div>
 </div>
-<script src="/app.js?v=2"></script>
+<script src="/app.js?v=3"></script>
 </body>
 </html>

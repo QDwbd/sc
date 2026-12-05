@@ -13,6 +13,10 @@ var 结果区 = document.getElementById('结果');
   }
 });
 
+document.getElementById('过期').addEventListener('change', function () {
+  document.getElementById('自定义过期').style.display = this.value === 'custom' ? 'block' : 'none';
+});
+
 document.getElementById('表单').addEventListener('submit', async function (e) {
   e.preventDefault();
   结果区.innerHTML = '<p class="提示">正在上传……</p>';
@@ -20,7 +24,19 @@ document.getElementById('表单').addEventListener('submit', async function (e) 
   var 文件 = 文件框.files[0];
   if (文件) { 数据.append('c', 文件, 文件.name); }
   else { 数据.append('c', document.getElementById('内容').value); }
-  数据.append('e', document.getElementById('过期').value);
+  var 过期选择 = document.getElementById('过期');
+  var 过期秒数;
+  if (过期选择.value === 'custom') {
+    var 数值 = parseFloat(document.getElementById('自定义数值').value);
+    var 单位 = parseInt(document.getElementById('自定义单位').value, 10);
+    if (!数值 || 数值 <= 0) { 结果区.innerHTML = '<div class="错误">自定义过期时间请填一个大于 0 的数字</div>'; return; }
+    过期秒数 = Math.floor(数值 * 单位);
+    if (过期秒数 < 60) { 结果区.innerHTML = '<div class="错误">过期时间最少 1 分钟</div>'; return; }
+    if (过期秒数 > 7776000) { 结果区.innerHTML = '<div class="错误">过期时间最长 90 天</div>'; return; }
+  } else {
+    过期秒数 = parseInt(过期选择.value, 10);
+  }
+  数据.append('e', String(过期秒数));
   var 自定 = document.getElementById('自定义').value.trim();
   if (自定) { 数据.append('n', 自定); }
   var 访问 = document.getElementById('访问密码').value;
