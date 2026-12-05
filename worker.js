@@ -597,7 +597,7 @@ async function 处理原文(request, env, 记录, 解析, 地址, 是否HEAD) {
 }
 
 // ---------- 后台管理：只看没过期的内容 ----------
-// 地址和密码都走变量：ADMIN_PATH（wrangler.toml [vars]，默认 qing，改了就换地址），
+// 地址和密码都走变量：ADMIN_PATH（Worker 后台「变量」里，默认 qing，改了就换地址），
 // ADMIN_PASSWORD（Worker Secret，绝不进仓库）。登录成功后发一个 7 天的 cookie，
 // 值是 SHA-256(密码 + ':admin')，每次请求都重新算一遍比对，不存服务端会话。
 function 后台路径(env) {
