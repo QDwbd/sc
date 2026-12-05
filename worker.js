@@ -218,11 +218,9 @@ function 基础地址(request, env) {
 }
 
 // ---------- 存储层：Telegram 存内容，KV 只存元数据 ----------
-// KV 记录（键：paste:<短链>）：
-// { 短链, 类型, tg_file_id, tg_message_id, 文件名, 文件类型, 大小, 创建时间, 最后修改时间,
-//   过期时间, 过期秒数, 密码哈希, 管理密钥哈希, 是否跳转, lang, highlightLanguage }
-// 类型：文本 / 文件 / 链接。旧记录（TG 改造前）没有 tg_file_id、只有 KV 里的 内容 字段，
-// 读取时走 读取旧内容 兼容；新记录一律走 Telegram。
+// KV 记录（键：paste:<短链>）：{ 短链, 类型, tg_file_id, tg_message_id, 文件名, 文件类型, 大小,
+// 创建/最后修改/过期时间, 过期秒数, 密码哈希, 管理密钥哈希, 是否跳转, lang, highlightLanguage }
+// 类型：文本 / 文件 / 链接。旧记录（TG 改造前）没有 tg_file_id，只有 KV 里的 内容 字段，读取时走 读取旧内容 兼容。
 // 变量名按 tsy/newtu 那套固定：TG_BOT_TOKEN、TG_CHAT_ID、PB、SITE_TITLE、DEPLOY_URL。
 function TG已配置(env) {
   return Boolean(env.TG_BOT_TOKEN && env.TG_CHAT_ID);
@@ -564,11 +562,8 @@ async function 处理更新(request, env, 记录, 管理密钥) {
 }
 
 // ---------- 读取：原文 raw ----------
-// Content-Type 优先级：?mime= > .ext 的 mime > 上传文件名的 mime > text/plain;charset=UTF-8；
-// 再过 清洗mime：格式不对、文档类型（SVG 除外）、禁用类型一律改成纯文本，原文地址永远不会渲染成网页。
-// 响应头：X-Content-Type-Options: nosniff 一律加；非纯媒体一律加 Content-Security-Policy: sandbox；
-// 有 lang 时加 X-PB-Highlight-Language；Content-Disposition 默认 inline，?a 或 ?download 时变 attachment，
-// 有文件名时加 filename*=UTF-8''编码文件名。
+// Content-Type 优先级：?mime= > .ext 的 mime > 文件名 mime > text/plain；再过清洗 mime，文档类型/禁用类型一律改纯文本，原文地址永不渲染成网页。
+// 响应头：nosniff 一律加；非纯媒体加 CSP sandbox；有 lang 加 X-PB-Highlight-Language；?a 或 ?download 时强制下载，有文件名时加 filename*=UTF-8''编码文件名。
 function 决定原文类型(request, 记录, 解析) {
   const 查询 = new URL(request.url).searchParams;
   const mime参数 = 查询.get('mime') || '';

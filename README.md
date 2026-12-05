@@ -18,8 +18,6 @@ public/
 wrangler.toml  Worker 配置：main="worker.js"，[assets] directory="./public"，run_worker_first=true
 ```
 
-前端与后端是分开的：前端不在后端 JS 字符串里，后端只返回一个薄外壳，界面逻辑都在 `public/` 里。
-
 ## 为什么是 Workers
 
 - Pages 开不了 `run_worker_first`：`/<短链>.json`、`.txt`、`.js`、`.html`、`.png`、`.css` 等带扩展名的原文地址会被 Pages 静态层先拦截、找不到文件就 SPA 回退到首页（不存在的短链也返回 200 首页），后端根本跑不到；只有 `.md`、`.pdf`、`.xml` 这类扩展名能走到后端。
@@ -71,7 +69,7 @@ Worker 名字是 `sc`，线上地址是 `https://sc.qingdeng-c12.workers.dev`。
 
 ### 4. 在 Worker 后台绑 KV、配 Telegram 变量
 
-`wrangler.toml` 里的绑定只对本地 wrangler 生效，线上还要手动配一次（用方式 A 部署时，`wrangler.toml` 里的 KV 绑定和 `[vars]` 会随部署生效，但 Secret 必须手动配）：
+KV 绑定和 `[vars]` 会随部署生效，Secret 必须手动配：
 
 Dashboard → Workers 和 Pages → `sc` → 设置 → 绑定，添加：
 
@@ -94,7 +92,7 @@ Dashboard → Workers 和 Pages → `sc` → 设置 → 变量，添加：
 
 Dashboard → Workers 和 Pages → `sc` → 设置 → 域 → 添加自定义域，填你的域名并按提示解析。没域名也可以先用 `https://sc.qingdeng-c12.workers.dev` 访问。
 
-本地想先试一下也可以：`npx wrangler dev`（会用本地的 KV 绑定，需要先在本地配好；创建还要配 `TG_BOT_TOKEN` 和 `TG_CHAT_ID`，不然会报未配置 Telegram）。
+本地调试：`npx wrangler dev`，创建要先配好 `TG_BOT_TOKEN` 和 `TG_CHAT_ID`。
 
 ## 网址形式
 
@@ -210,9 +208,9 @@ curl -X DELETE https://你的域名/abc123:管理密钥
 
 ## 存储与费用
 
-- 内容存在 Telegram 群组里（见上文“Telegram 存储说明”），KV（绑定名 `PB`）只存元数据，过期用 KV 的 `expirationTtl` 实现，到期自动删元数据；过期后 TG 里的文件会成孤儿文件，没有 `file_id` 就访问不到。
+- 内容存在 Telegram 群组里（见上文“Telegram 存储说明”），KV（绑定名 `PB`）只存元数据，过期用 KV 的 `expirationTtl` 实现，到期自动删元数据。
 - KV 是唯一的 Cloudflare 存储，不用数据库（不用 D1），不用 R2（R2 不开），不用任何 npm 依赖，不用构建步骤。
-- 单个文件最大 10MB；Telegram Bot API 单文件上限是 50MB，本站限 10MB。
+- 单个文件最大 10MB。
 - 免费额度大致够个人用：Workers 每天 10 万次请求，KV 每天 10 万次读 / 1000 次写、1GB 存储。流量大了再按 Cloudflare 的用量计费，价格以 Cloudflare 官网为准。
 
 ## 安全说明
