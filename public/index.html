@@ -34,6 +34,31 @@
 <div><label for="管理密码">管理密码（可选）</label>
 <input type="password" id="管理密码" placeholder="不填则自动生成，用于更新和删除"></div>
 </div>
+<div class="row">
+<div><label for="高亮语言">高亮语言（可选）</label>
+<select id="高亮语言">
+<option value="" selected>自动</option>
+<option value="plaintext">纯文本</option>
+<option value="markdown">Markdown</option>
+<option value="javascript">JavaScript</option>
+<option value="typescript">TypeScript</option>
+<option value="python">Python</option>
+<option value="rust">Rust</option>
+<option value="go">Go</option>
+<option value="java">Java</option>
+<option value="c">C</option>
+<option value="cpp">C++</option>
+<option value="csharp">C#</option>
+<option value="json">JSON</option>
+<option value="html">HTML</option>
+<option value="css">CSS</option>
+<option value="sql">SQL</option>
+<option value="bash">Bash</option>
+<option value="yaml">YAML</option>
+<option value="xml">XML</option>
+</select></div>
+<div><p class="提示" style="margin:12px 0 0">语言会存下来，查看页按它高亮，原文地址会带 X-PB-Highlight-Language 头。</p></div>
+</div>
 <label><input type="checkbox" id="跳转"> 链接跳转模式：内容是单个网址时，打开短链直接跳转到该网址（当短链用）</label>
 <p><button type="submit">生成短链接</button></p>
 <p class="提示">也可以用命令行创建，见首页底部的接口说明。</p>

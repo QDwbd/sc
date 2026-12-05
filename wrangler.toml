@@ -1,12 +1,15 @@
 # 粘贴板（QDwbd/sc）—— Cloudflare Pages 配置
 # 这是 Pages 项目，不是 Workers 项目：前端在 public/，后端在 functions/。
 # 部署方式：GitHub 直连 Pages 自动部署（见 README），或本地 npx wrangler pages deploy public。
-# 部署前必须改：把下面 KV 的 id 换成你自己的，把 R2 的 bucket_name 换成你自己的桶名。
-# 建存储的命令：
-#   npx wrangler kv namespace create PB
-#   npx wrangler r2 bucket create sc-files
+# 存储：Telegram + KV。内容发到 TG 群组，KV（PB）只存元数据；不用 D1，不用 R2。
+# 变量名按 tsy/newtu 那套固定：
+#   TG_BOT_TOKEN（Secret，必填）：新机器人的 token，@BotFather /newbot 拿
+#   TG_CHAT_ID（变量，必填）：新群组的 ID，例如 -100xxxxxxxxxx，机器人要加进群组
+#   PB（KV 绑定，已有，sc-pb）、SITE_TITLE（变量，可选）、DEPLOY_URL（变量，可选）
+# TG_BOT_TOKEN、TG_CHAT_ID 在 Pages 后台 Secrets/变量里配，不要写进仓库、不要写进这个文件。
 # 注意：wrangler.toml 里的绑定只对本地 wrangler 生效；
-#   Pages 线上还要在 Dashboard > Pages > sc > 设置 > Functions > 绑定 里再绑一次 KV 和 R2（同名 PB / FILES）。
+#   Pages 线上还要在 Dashboard > Pages > sc-paste > 设置 > Functions 里再绑一次 KV（PB），
+#   并在 设置 > 环境变量 里配好 TG_BOT_TOKEN（Secret）和 TG_CHAT_ID（变量）。
 
 name = "sc-paste"
 compatibility_date = "2026-09-01"
@@ -19,12 +22,6 @@ binding = "PB"
 # KV 已建好：sc-pb，2026-12-05
 id = "dff3eb51ea094bf09e3e1e95d732d259"
 
-# R2 暂时注释掉：账号还没开通 R2（Dashboard 提示需先开启），桶 sc-files 还没建；
-# 先只绑 KV，站点可跑（大文件走 KV 兜底）；开通 R2、建好桶后取消下面三行注释，并在 Pages 后台绑 FILES。
-# [[r2_buckets]]
-# binding = "FILES"
-# bucket_name = "sc-files"
-
 [vars]
 # 站点标题（显示在首页和浏览器标签上）
 SITE_TITLE = "粘贴板"
@@ -32,3 +29,5 @@ SITE_TITLE = "粘贴板"
 DEFAULT_EXPIRY_SECONDS = "604800"
 # 部署地址（可选；不填则自动用当前请求的域名；填了就用填的地址生成短链接）
 # DEPLOY_URL = "https://你的域名"
+# TG_CHAT_ID 在 Pages 后台变量里配，这里不写（群组 ID 形如 -100xxxxxxxxxx）
+# TG_BOT_TOKEN 在 Pages 后台 Secrets 里配，这里不写

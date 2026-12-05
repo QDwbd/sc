@@ -20,6 +20,21 @@ pre{white-space:pre-wrap;word-break:break-all;background:#0f172a;border:1px soli
 .链接行{display:flex;gap:8px;align-items:center;margin:8px 0}
 .链接行 input{flex:1}
 .工具栏{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
+.格式切换{display:flex;gap:8px;flex-wrap:wrap;margin:4px 0 14px}
+.格式按钮{background:#1e293b;color:#cbd5e1;border:1px solid #475569;border-radius:8px;padding:7px 14px;font-size:14px;cursor:pointer;text-decoration:none}
+.格式按钮:hover{border-color:#0284c7;color:#e2e8f0}
+.格式按钮.选中{background:#0284c7;color:#fff;border-color:#0284c7}
+.媒体预览{max-width:100%;border:1px solid #334155;border-radius:8px}
+.媒体预览框{width:100%;min-height:560px;border:1px solid #334155;border-radius:8px;background:#fff}
+.html渲染框{width:100%;min-height:560px;border:1px solid #334155;border-radius:8px;background:#fff}
+.markdown正文{background:#0f172a;border:1px solid #334155;border-radius:8px;padding:14px}
+.markdown正文 img{max-width:100%}
+.预览栏{display:flex;gap:12px;flex-wrap:wrap;align-items:center;padding:10px 0;border-bottom:1px solid #334155;margin-bottom:16px}
+.预览栏 .标签{font-family:ui-monospace,Menlo,Consolas,monospace;color:#94a3b8}
+.预览栏 .预览链接{margin-left:auto}
+.预览确认{max-width:720px;margin:0 auto}
+.两列{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:12px 0}
+@media(max-width:640px){.两列{grid-template-columns:1fr}}
 .拖放区{border:2px dashed #475569;border-radius:8px;padding:16px;text-align:center;color:#94a3b8;margin-top:12px}
 .拖放区.激活{border-color:#0284c7;color:#7dd3fc}
 .元数据{color:#94a3b8;font-size:13px}

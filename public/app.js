@@ -27,6 +27,8 @@ document.getElementById('表单').addEventListener('submit', async function (e) 
   if (访问) { 数据.append('password', 访问); }
   var 管理 = document.getElementById('管理密码').value;
   if (管理) { 数据.append('s', 管理); }
+  var 语言 = document.getElementById('高亮语言').value;
+  if (语言) { 数据.append('lang', 语言); }
   if (document.getElementById('跳转').checked) { 数据.append('redirect', '1'); }
   try {
     var 响应 = await fetch('/', { method: 'POST', body: 数据 });
