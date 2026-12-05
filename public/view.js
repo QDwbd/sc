@@ -204,8 +204,6 @@
     var 标题 = 元数据.文件名 || ('内容 ' + 短链);
     var 工具栏 = '<div class="工具栏">'
       + '<button type="button" onclick="复制内容()">复制内容</button>'
-      + '<a href="/raw/' + 短链 + 密码参数() + '"><button type="button" class="次要">查看原文</button></a>'
-      + '<a href="/' + 短链 + '?a' + (密码参数() ? '&pwd=' + encodeURIComponent(查询.get('pwd') || '') : '') + '"><button type="button" class="次要">下载</button></a>'
       + '<a href="/d/' + 短链 + '"><button type="button" class="次要">显示页</button></a>'
       + '<a href="/a/' + 短链 + '"><button type="button" class="次要">渲染文章</button></a>'
       + (元数据.类型 === '链接' ? '<a href="/u/' + 短链 + '"><button type="button" class="次要">打开跳转链接</button></a>' : '')

@@ -15,10 +15,7 @@ public/
   view.js      查看页 / 文章页 / 管理页逻辑（格式切换：纯文本/代码/Markdown/媒体预览）
   style.css    全站样式
   _routes.json 旧 Functions 路由文件，Advanced Mode 下已不用（留着无害）
-  _worker.js   后端入口（Pages Advanced Mode）：静态分流 + 全部后端逻辑
-functions/
-  [[path]].js  旧 Pages Functions 统一入口，Advanced Mode 下整个 functions/ 目录被忽略，已冻结
-  _core.js     旧后端共享核心，Advanced Mode 下已冻结；当前后端逻辑在 public/_worker.js 里
+  _worker.js   后端入口（Pages Advanced Mode）：静态分流 + 全部后端逻辑（后端只有这一份代码）
 wrangler.toml  Pages 配置：pages_build_output_dir="public"，构建命令留空
 ```
 
@@ -28,9 +25,9 @@ wrangler.toml  Pages 配置：pages_build_output_dir="public"，构建命令留�
 
 本站用 Cloudflare Pages Advanced Mode：`public/_worker.js` 一个文件接管全部请求（Module Worker 写法，见 [Cloudflare 官方文档](https://developers.cloudflare.com/pages/functions/advanced-mode/)）。
 
-- `_worker.js` 必须放在 Pages 输出目录 `public/` 里；部署时整个 `functions/` 目录会被忽略，所以 `functions/` 里的两个文件已冻结，不再使用，不要再改它们（快照推送删不了文件，留着只作历史备份）。
+- `_worker.js` 必须放在 Pages 输出目录 `public/` 里；后端只有这一份代码，旧的 `functions/` 目录已删除（它和 `_worker.js` 是同一份逻辑的重复，删掉不留两份）。
 - `_worker.js` 里先判断是不是 `public/` 真实存在的文件（`/`、`/index.html`、`/view.html`、`/style.css`、`/app.js`、`/view.js`、`/_routes.json`、`/favicon.ico`、`/robots.txt`），是就交给 `env.ASSETS`（Advanced Mode 自动提供的绑定，`wrangler.toml` 里不用写 `[assets]`）；其它请求一律走后端逻辑。
-- 这样修了一个真 bug：Functions 模式下，`/<短链>.json`、`.txt`、`.js`、`.html`、`.png`、`.css` 等带扩展名的原文地址会被 Pages 静态层先拦截、找不到文件就 SPA 回退到首页（不存在的短链也返回 200 首页），后端根本跑不到；Advanced Mode 下这些地址全部走到后端，返回原文或正确的 404 JSON。
+- 注意：扩展名问题还没完全修好——`/<短链>.json`、`.txt`、`.js`、`.html`、`.png`、`.css` 等带扩展名的原文地址仍会被 Pages 静态层先拦截、找不到文件就 SPA 回退到首页（不存在的短链也返回 200 首页），只有 `.md`、`.pdf`、`.xml` 这类扩展名能走到后端。原因是 `_worker.js` 默认静态资源优先，想让它先跑要开 `run_worker_first`，但 Pages 项目的 `wrangler.toml` 不支持 `[assets]` 小节（校验直接报错），Pages API 里也没有这个字段；唯一走得通的路是把项目从 Pages 迁到 Workers（`[assets]` 里 `run_worker_first = true`），迁移后地址会变，等用户决定。
 - `/_worker.js` 本身不在静态白名单里，请求它会走到后端返回 404 JSON，源码不会被当静态文件暴露。
 - 后端逻辑只改 `public/_worker.js`；`wrangler.toml` 保持 Pages 格式（`pages_build_output_dir="public"`，构建命令留空）。
 
@@ -73,7 +70,7 @@ KV 已建好：`sc-pb`，id `dff3eb51ea094bf09e3e1e95d732d259`，已填进 `wran
 
 1. 打开 Cloudflare 控制台 → Workers 和 Pages → 创建 → Pages → 连接到 Git。
 2. 选仓库 **QDwbd/sc**，分支选主分支。
-3. 框架预设选“无”或留空；**构建命令留空**，**构建输出目录填 `public`**。`public/_worker.js` 在输出目录里，Pages 会自动按 Advanced Mode 部署它（`functions/` 目录会被忽略）。
+3. 框架预设选“无”或留空；**构建命令留空**，**构建输出目录填 `public`**。`public/_worker.js` 在输出目录里，Pages 会自动按 Advanced Mode 部署它。
 4. 点保存并部署，Pages 会在每次推代码后自动重新部署。
 
 ### 4. 在 Pages 后台绑 KV、配 Telegram 变量
