@@ -11,7 +11,8 @@ export async function onRequest(context) {
   const 路径 = new URL(context.request.url).pathname;
   // 首页 / 直接放行给 Pages  serving public/index.html；
   // 不能在这里 302 到 /index.html，Pages 的 clean URL 会把 /index.html 308 回 /，造成循环。
-  if (路径 === '/') return context.next();
+  // 但 POST / 是创建接口，必须走后端，不能放行。
+  if (路径 === '/' && (context.request.method === 'GET' || context.request.method === 'HEAD')) return context.next();
   if (静态资源后缀.test(路径)) return context.next();
   return 处理请求(context.request, context.env);
 }
