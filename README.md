@@ -52,7 +52,7 @@ wrangler.toml  Worker 配置：main="worker.js"，[assets] directory="./public"�
 npx wrangler kv namespace create PB
 ```
 
-KV 已建好：`sc-pb`，id `dff3eb51ea094bf09e3e1e95d732d259`，已填进 `wrangler.toml`。不用建 D1，不用开 R2。
+KV：`sc-pb`，id `dff3eb51ea094bf09e3e1e95d732d259`，见 `wrangler.toml`。
 
 ### 3. 创建 Worker 并部署（二选一）
 
@@ -133,7 +133,7 @@ KV 绑定和 `[vars]` 会随部署生效，Secret 必须手动配：
 
 安全规则：
 
-- 文档类型（`text/html`、`text/xml`、`application/xml`、`text/xsl`、所有 `*/*+xml`，SVG 除外）和 m3u 播放列表类型（`audio/x-mpegurl` 等）在原文地址一律改成 `text/plain` 返回，原文地址永远不会渲染成网页（HTML 预览功能已删除）。
+- 文档类型（`text/html`、`text/xml`、`application/xml`、`text/xsl`、所有 `*/*+xml`，SVG 除外）和 m3u 播放列表类型（`audio/x-mpegurl` 等）在原文地址一律改成 `text/plain` 返回，原文地址永远不会渲染成网页。
 - SVG 保持 `image/svg+xml`，`<img>` 里能用；直接打开时同样走沙箱。
 - 原文响应一律带 `X-Content-Type-Options: nosniff`；非纯媒体（`image/*`、`audio/*`、`video/*`、`font/*`、`application/pdf` 除外，`+xml` 不算）一律带 `Content-Security-Policy: sandbox allow-scripts allow-forms allow-popups allow-modals`，在浏览器里渲染时跑在不透明源里，拿不到本站的 Cookie 和存储。
 
@@ -212,7 +212,7 @@ curl -X DELETE https://你的域名/abc123:管理密钥
 ## 存储与费用
 
 - 内容存在 Telegram 群组里（见上文“Telegram 存储说明”），KV（绑定名 `PB`）只存元数据，过期用 KV 的 `expirationTtl` 实现，到期自动删元数据。
-- KV 是唯一的 Cloudflare 存储，不用数据库（不用 D1），不用 R2（R2 不开），不用任何 npm 依赖，不用构建步骤。
+- 存储只用 Cloudflare KV；不用任何 npm 依赖，不用构建步骤。
 - 单个文件最大 10MB。
 - 免费额度大致够个人用：Workers 每天 10 万次请求，KV 每天 10 万次读 / 1000 次写、1GB 存储。流量大了再按 Cloudflare 的用量计费，价格以 Cloudflare 官网为准。
 

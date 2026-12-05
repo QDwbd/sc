@@ -43,7 +43,7 @@ const 过期选项 = [
   { 秒数: 7776000, 名称: '90 天' },
 ];
 const 默认过期秒数 = 604800; // 7 天
-const 文本存入键值上限 = 1024 * 1024; // 1MB，文本超过此值走 KV base64（R2 不开）
+const 文本存入键值上限 = 1024 * 1024; // 1MB
 const 单次上传上限 = 10 * 1024 * 1024; // 10MB
 const 自动短链长度 = 6;
 const 自定义短链规则 = /^[A-Za-z0-9_-]{4,32}$/;
@@ -200,7 +200,7 @@ function 基础地址(request, env) {
 // ---------- 存储层：Telegram 存内容，KV 只存元数据 ----------
 // KV 记录（键：paste:<短链>）：{ 短链, 类型, tg_file_id, tg_message_id, 文件名, 文件类型, 大小,
 // 创建/最后修改/过期时间, 过期秒数, 密码哈希, 管理密钥哈希, 是否跳转, lang, highlightLanguage }
-// 类型：文本 / 文件 / 链接。旧记录（TG 改造前）没有 tg_file_id，只有 KV 里的 内容 字段，读取时走 读取旧内容 兼容。
+// 类型：文本 / 文件 / 链接。
 // 变量名按 tsy/newtu 那套固定：TG_BOT_TOKEN、TG_CHAT_ID、PB、SITE_TITLE、DEPLOY_URL。
 function TG已配置(env) {
   return Boolean(env.TG_BOT_TOKEN && env.TG_CHAT_ID);
@@ -307,20 +307,9 @@ async function 删除记录(env, 记录) {
   await env.PB.delete('paste:' + 记录.短链);
 }
 
-// 旧记录兼容：TG 改造前的内容存在 KV 的 内容 字段里（文本原文 / 文件 base64）
-async function 读取旧内容(env, 记录) {
-  if (记录.类型 === '文件' && 记录.内容) {
-    const 二进制 = Uint8Array.from(atob(记录.内容), (字符) => 字符.charCodeAt(0));
-    return 二进制.buffer;
-  }
-  return 记录.内容 ?? '';
-}
-
 async function 读取内容响应(env, 记录, request) {
-  if (记录.tg_file_id) return await 取回TG文件响应(env, 记录.tg_file_id, request);
-  const 内容 = await 读取旧内容(env, 记录);
-  if (内容 === null) return null;
-  return new Response(内容, { status: 200 });
+  if (!记录.tg_file_id) return null;
+  return await 取回TG文件响应(env, 记录.tg_file_id, request);
 }
 
 async function 生成不重复短链(env, 自定义) {
@@ -533,15 +522,10 @@ function 决定原文类型(request, 记录, 解析) {
 }
 
 async function 取回内容文本(env, 记录) {
-  if (记录.tg_file_id) {
-    const 响应 = await 取回TG文件响应(env, 记录.tg_file_id, null);
-    const 缓冲 = await 响应.arrayBuffer();
-    return new TextDecoder().decode(缓冲);
-  }
-  const 内容 = await 读取旧内容(env, 记录);
-  if (内容 === null) return null;
-  if (typeof 内容 === 'string') return 内容;
-  return new TextDecoder().decode(内容);
+  if (!记录.tg_file_id) return null;
+  const 响应 = await 取回TG文件响应(env, 记录.tg_file_id, null);
+  const 缓冲 = await 响应.arrayBuffer();
+  return new TextDecoder().decode(缓冲);
 }
 
 function 返回原始内容(request, 记录, 内容, 解析, 选项) {
@@ -793,7 +777,7 @@ export async function 处理请求(request, env) {
       }
       if (!解析.短链) return 返回错误('invalid path: paste name is empty', 400);
       if (!/^[A-Za-z0-9+_\-[\]*$@,;]{1,32}$/.test(解析.短链)) return 返回错误('短链格式不正确', 400);
-      // /h/ HTML 预览已删除：任何 /h/ 请求一律 404，不查记录、不验密码
+      // /h/ 不存在：任何 /h/ 请求一律 404，不查记录、不验密码
       if (解析.角色 === 'h') return 返回错误('内容不存在或已过期', 404);
       const 记录 = await 读取记录(env, 解析.短链);
       if (!记录) {
