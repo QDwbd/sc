@@ -627,7 +627,7 @@ async function 处理原文(request, env, 记录, 解析, 地址, 是否HEAD) {
   return 返回原始内容(request, 记录, 内容响应, 解析, { 是否HEAD });
 }
 
-// ---------- 后台管理：/admin，只看没过期的内容 ----------
+// ---------- 后台管理：/qing，只看没过期的内容 ----------
 // 登录凭据是 Worker Secret ADMIN_PASSWORD（绝不进仓库）；登录成功后发一个 7 天的 cookie，
 // 值是 SHA-256(密码 + ':admin')，每次请求都重新算一遍比对，不存服务端会话。
 function 后台令牌(env) {
@@ -687,32 +687,32 @@ async function 处理后台(request, env) {
   const 路径 = 地址.pathname.replace(/\/+$/, '') || '/';
   if (!env.ADMIN_PASSWORD) return 返回错误('未配置后台密码', 500);
 
-  if (路径 === '/admin/logout') {
-    return new Response(null, { status: 302, headers: { location: '/admin', 'set-cookie': 'admin=; Path=/admin; Max-Age=0; HttpOnly; SameSite=Lax; Secure' } });
+  if (路径 === '/qing/logout') {
+    return new Response(null, { status: 302, headers: { location: '/qing', 'set-cookie': 'admin=; Path=/qing; Max-Age=0; HttpOnly; SameSite=Lax; Secure' } });
   }
 
-  if (方法 === 'POST' && 路径 === '/admin') {
+  if (方法 === 'POST' && 路径 === '/qing') {
     const 表单 = await request.formData().catch(() => null);
     const 密码 = 表单 ? String(表单.get('password') || '') : '';
     if (密码 && (await 求哈希(密码)) === (await 求哈希(String(env.ADMIN_PASSWORD)))) {
       const 令牌 = await 后台令牌(env);
-      return new Response(null, { status: 302, headers: { location: '/admin', 'set-cookie': 'admin=' + 令牌 + '; Path=/admin; Max-Age=604800; HttpOnly; SameSite=Lax; Secure' } });
+      return new Response(null, { status: 302, headers: { location: '/qing', 'set-cookie': 'admin=' + 令牌 + '; Path=/qing; Max-Age=604800; HttpOnly; SameSite=Lax; Secure' } });
     }
-    return new Response(后台页('后台登录', env, '<h1>后台登录</h1><p class="错误">密码错误，请重试</p><form method="post" action="/admin"><label>后台密码</label><input type="password" name="password" autofocus><div style="margin-top:14px"><button type="submit">登录</button></div></form>'), { status: 401, headers: { 'content-type': 'text/html; charset=utf-8' } });
+    return new Response(后台页('后台登录', env, '<h1>后台登录</h1><p class="错误">密码错误，请重试</p><form method="post" action="/qing"><label>后台密码</label><input type="password" name="password" autofocus><div style="margin-top:14px"><button type="submit">登录</button></div></form>'), { status: 401, headers: { 'content-type': 'text/html; charset=utf-8' } });
   }
 
-  if (方法 === 'POST' && 路径 === '/admin/delete') {
+  if (方法 === 'POST' && 路径 === '/qing/delete') {
     if (!(await 后台已登录(request, env))) return 返回错误('未登录', 401);
     const 表单 = await request.formData().catch(() => null);
     const 短链 = 表单 ? String(表单.get('短链') || '') : '';
     const 记录 = 短链 ? await 读取记录(env, 短链) : null;
     if (记录) await 删除记录(env, 记录);
-    return new Response(null, { status: 302, headers: { location: '/admin' } });
+    return new Response(null, { status: 302, headers: { location: '/qing' } });
   }
 
-  if (方法 !== 'GET' || 路径 !== '/admin') return 返回错误('不支持的方法', 405);
+  if (方法 !== 'GET' || 路径 !== '/qing') return 返回错误('不支持的方法', 405);
   if (!(await 后台已登录(request, env))) {
-    return new Response(后台页('后台登录', env, '<h1>后台登录</h1><form method="post" action="/admin"><label>后台密码</label><input type="password" name="password" autofocus><div style="margin-top:14px"><button type="submit">登录</button></div></form>'), { headers: { 'content-type': 'text/html; charset=utf-8' } });
+    return new Response(后台页('后台登录', env, '<h1>后台登录</h1><form method="post" action="/qing"><label>后台密码</label><input type="password" name="password" autofocus><div style="margin-top:14px"><button type="submit">登录</button></div></form>'), { headers: { 'content-type': 'text/html; charset=utf-8' } });
   }
   const 记录列表 = await 列出未过期记录(env);
   const 行 = 记录列表.map((记录) => {
@@ -723,9 +723,9 @@ async function 处理后台(request, env) {
       + '<td>' + 转义网页字符(名称) + '</td><td>' + 转义网页字符(类型) + '</td>'
       + '<td>' + 格式化文件大小(记录.大小) + '</td>'
       + '<td>' + 格式化日期(记录.创建时间) + '</td><td>' + 格式化日期(记录.过期时间) + '</td>'
-      + '<td><form method="post" action="/admin/delete" onsubmit="return confirm(\'确定删除 ' + 转义网页字符(短链) + ' 吗？\')"><input type="hidden" name="短链" value="' + 转义网页字符(短链) + '"><button class="危险 删" type="submit">删除</button></form></td></tr>';
+      + '<td><form method="post" action="/qing/delete" onsubmit="return confirm(\'确定删除 ' + 转义网页字符(短链) + ' 吗？\')"><input type="hidden" name="短链" value="' + 转义网页字符(短链) + '"><button class="危险 删" type="submit">删除</button></form></td></tr>';
   }).join('');
-  const 正文 = '<h1>后台管理</h1><p class="sub">未过期的内容 ' + 记录列表.length + ' 条（过期的不显示） · <a href="/admin/logout">退出登录</a></p>'
+  const 正文 = '<h1>后台管理</h1><p class="sub">未过期的内容 ' + 记录列表.length + ' 条（过期的不显示） · <a href="/qing/logout">退出登录</a></p>'
     + '<div class="card"><table><tr><th>短链</th><th>名称</th><th>类型</th><th>大小</th><th>上传日期</th><th>过期时间</th><th>操作</th></tr>'
     + (行 || '<tr><td colspan="7" class="提示">没有未过期的内容</td></tr>') + '</table></div>';
   return new Response(后台页('后台管理', env, 正文), { headers: { 'content-type': 'text/html; charset=utf-8' } });
@@ -750,8 +750,8 @@ export async function 处理请求(request, env) {
       }
       if (路径 === '/api/paste' && 方法 === 'POST') return await 处理创建(request, env);
 
-      // 后台管理 /admin：只看没过期的内容（在通用短链解析之前拦截，/admin 不能当成短链）
-      if (段[0] === 'admin') return await 处理后台(request, env);
+      // 后台管理 /qing：只看没过期的内容（在通用短链解析之前拦截，/qing 不能当成短链）
+      if (段[0] === 'qing') return await 处理后台(request, env);
 
       // /api/paste/<短链>：元数据 / 更新 / 删除（管理密钥放 ?admin= 或 x-admin-key 请求头）
       if (段[0] === 'api' && 段[1] === 'paste' && 段[2]) {
