@@ -1,0 +1,1 @@
+{"exclude":["/*.html","/*.css","/*.js","/*.png","/*.jpg","/*.jpeg","/*.gif","/*.svg","/*.ico","/*.webp","/*.txt","/*.json"],"include":["/*"],"version":1}
