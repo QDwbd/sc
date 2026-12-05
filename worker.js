@@ -49,7 +49,6 @@ const 自动短链长度 = 6;
 const 自定义短链规则 = /^[A-Za-z0-9_-]{4,32}$/;
 const 短链字符表 = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
 const 管理密钥字符表 = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
-const 允许的文本类型 = ['text/plain', 'text/markdown', 'text/html', 'text/css', 'text/javascript', 'application/json'];
 
 // ---------- mime 小工具 ----------
 // 取 mime 的 type/subtype 本体（去掉参数、小写），格式不对返回 null
@@ -182,30 +181,11 @@ function 解析过期秒数(输入) {
   return Math.min(7776000, Math.max(60, Math.floor(数值 * 倍数)));
 }
 
-function 二进制转Base64(缓冲) {
-  const 字节 = new Uint8Array(缓冲);
-  let 二进制串 = '';
-  for (let 偏移 = 0; 偏移 < 字节.length; 偏移 += 8192) {
-    二进制串 += String.fromCharCode(...字节.subarray(偏移, 偏移 + 8192));
-  }
-  return btoa(二进制串);
-}
-
 function 是合法网址(文本) {
   try {
     const 地址 = new URL(String(文本).trim());
     return 地址.protocol === 'http:' || 地址.protocol === 'https:';
   } catch { return false; }
-}
-
-function 格式化大小(字节数) {
-  if (字节数 < 1024) return 字节数 + ' 字节';
-  if (字节数 < 1024 * 1024) return (字节数 / 1024).toFixed(1) + ' KB';
-  return (字节数 / 1024 / 1024).toFixed(2) + ' MB';
-}
-
-function 格式化时间(时间戳) {
-  return new Date(时间戳).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' });
 }
 
 function 站点标题(env) {
@@ -336,19 +316,10 @@ async function 保存记录(env, 记录) {
 async function 删除记录(env, 记录) {
   await env.PB.delete('paste:' + 记录.短链);
   if (记录.tg_message_id) await 删除TG消息(env, 记录.tg_message_id);
-  else if (记录.存储位置 === '对象存储' && 记录.对象键 && env.FILES) {
-    await env.FILES.delete(记录.对象键).catch(() => {});
-  }
 }
 
 // 旧记录兼容：TG 改造前的内容存在 KV 的 内容 字段里（文本原文 / 文件 base64）
 async function 读取旧内容(env, 记录) {
-  if (记录.存储位置 === '对象存储') {
-    if (!env.FILES) return null;
-    const 对象 = await env.FILES.get(记录.对象键);
-    if (!对象) return null;
-    return await 对象.arrayBuffer();
-  }
   if (记录.类型 === '文件' && 记录.内容) {
     const 二进制 = Uint8Array.from(atob(记录.内容), (字符) => 字符.charCodeAt(0));
     return 二进制.buffer;
@@ -387,7 +358,7 @@ async function 检查管理密钥(记录, 管理密钥) {
   return (await 求哈希(管理密钥)) === 记录.管理密钥哈希;
 }
 
-// ---------- 页面外壳（薄壳：真正的界面在 public/view.html + public/view.js 里） ----------
+// ---------- 页面外壳（薄壳：真正的界面在 public/view.js 里） ----------
 function 外壳页(标题, 环境, 模式, 短链, 提示, 额外) {
   const 附加 = 额外 || {};
   const 语言 = 附加.lang ? '" data-lang="' + 转义网页字符(附加.lang) : '';
@@ -641,7 +612,7 @@ function 元数据对象(记录) {
     文件名: 记录.文件名 || undefined, filename: 记录.文件名 || undefined,
     highlightLanguage: 记录.highlightLanguage || 记录.lang || undefined,
     lang: 记录.highlightLanguage || 记录.lang || undefined,
-    类型: 记录.类型, location: 记录.tg_file_id ? 'TG' : (记录.存储位置 === '对象存储' ? 'R2' : 'KV'),
+    类型: 记录.类型, location: 记录.tg_file_id ? 'TG' : 'KV',
   };
 }
 
@@ -666,7 +637,6 @@ export async function 处理请求(request, env) {
       const 路径 = 地址.pathname.replace(/\/+$/, '') || '/';
       const 段 = 路径.split('/').filter(Boolean);
 
-      if (路径 === '/' && 有效方法 === 'GET') return new Response(null, { status: 302, headers: { location: '/index.html' } });
       if (路径 === '/' && 方法 === 'POST') return await 处理创建(request, env);
       if (路径 === '/api' && 有效方法 === 'GET') {
         return 返回JSON({ 成功: true, 说明: 'AiMiの上传接口', 创建: 'POST / 或 POST /api/paste（字段 c/e/s/n/p/lang，见中文说明）', 读取: 'GET /短链（原文）/raw/短链（原文别名）/d/短链（查看页）/a/短链（文章）/u/短链（跳转）/m/短链（元数据）', 更新: 'PUT /短链:管理密钥', 删除: 'DELETE /短链:管理密钥' });
@@ -786,7 +756,7 @@ export async function 处理请求(request, env) {
 // ---------- Worker 入口：静态分流 + 后端 ----------
 // 只有 public/ 里真实存在的文件才走 ASSETS；GET/HEAD 才放行静态，POST / 等其它方法一律走后端。
 const 静态文件 = new Set([
-  '/', '/index.html', '/view.html', '/style.css', '/app.js', '/view.js',
+  '/', '/index.html', '/style.css', '/app.js', '/view.js',
   '/favicon.ico', '/robots.txt',
 ]);
 

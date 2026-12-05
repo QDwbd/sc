@@ -11,18 +11,13 @@
 worker.js      后端入口（Cloudflare Worker）：静态分流 + 全部后端逻辑（后端只有这一份代码）
 public/
   index.html   首页（创建：粘贴 / 拖文件 / 自定义短链 / 过期 / 密码 / 跳转）
-  view.html    查看页外壳（查看 / 文章 / 管理都走这个壳，内容由 view.js 调接口取）
   app.js       首页逻辑
   view.js      查看页 / 文章页 / 管理页逻辑（格式切换：纯文本/代码/Markdown/媒体预览）
   style.css    全站样式
 wrangler.toml  Worker 配置：main="worker.js"，[assets] directory="./public"，run_worker_first=true
 ```
 
-## 为什么是 Workers
-
-- Pages 开不了 `run_worker_first`：`/<短链>.json`、`.txt`、`.js`、`.html`、`.png`、`.css` 等带扩展名的原文地址会被 Pages 静态层先拦截、找不到文件就 SPA 回退到首页（不存在的短链也返回 200 首页），后端根本跑不到；只有 `.md`、`.pdf`、`.xml` 这类扩展名能走到后端。
-- Workers 的 `wrangler.toml` 里 `[assets]` 配 `directory = "./public"`、`binding = "ASSETS"`、`run_worker_first = true`，Worker 先跑，所有请求（包括带扩展名的原文地址）都走到后端，返回原文或正确的 404 JSON。
-- 后端入口是仓库根目录的 `worker.js`；`worker.js` 本身不在 `public/` 里，不会被当静态文件传上去，请求 `/worker.js` 会走到后端返回 404 JSON。
+查看页 / 文章页 / 管理页的外壳由 `worker.js` 里的外壳页函数生成，内容由 `view.js` 调接口取。`run_worker_first=true`：Worker 先跑，所有请求（包括带扩展名的原文地址）都走到后端。`worker.js` 本身不在 `public/` 里，不会被当静态文件传上去，请求 `/worker.js` 会走到后端返回 404 JSON。
 
 ## 功能
 
@@ -40,7 +35,7 @@ wrangler.toml  Worker 配置：main="worker.js"，[assets] directory="./public"�
 | 原文多格式 | 原文地址直接返回原文（GitHub raw 式），支持 `.<扩展名>`、`/短链/文件名`、`?mime=`、`?a` 下载，见下文“查看格式” |
 | 命令行 | 支持 `curl` 创建、读取、更新、删除，见下文 |
 
-## 部署（Cloudflare Workers，Git 直连自动部署）
+## 部署（Cloudflare Workers）
 
 ### 1. 先建 Telegram 机器人和群组（存内容用）
 
@@ -61,7 +56,7 @@ KV 已建好：`sc-pb`，id `dff3eb51ea094bf09e3e1e95d732d259`，已填进 `wran
 
 ### 3. 创建 Worker 并部署（二选一）
 
-**A. Workers Builds（Git 直连自动部署，推荐）：**打开 Cloudflare 控制台 → Workers 和 Pages → 创建 → 连接到 Git → 选仓库 **QDwbd/sc**，分支选主分支；构建命令留空，部署命令 `npx wrangler deploy`。保存后每次推代码都会自动重新部署。
+**A. Workers Builds（Git 直连自动部署，推荐）：**打开 Cloudflare 控制台 → Workers → 创建 → 连接到 Git → 选仓库 **QDwbd/sc**，分支选主分支；构建命令留空，部署命令 `npx wrangler deploy`。保存后每次推代码都会自动重新部署。
 
 **B. 本地 wrangler deploy：**`wrangler login` 后在仓库根目录跑 `npx wrangler deploy`。`wrangler.toml` 里的 `[vars]`、`[[kv_namespaces]]`、`[assets]` 会随部署一起生效。
 
@@ -71,13 +66,13 @@ Worker 名字是 `sc`，线上地址是 `https://sc.qingdeng-c12.workers.dev`。
 
 KV 绑定和 `[vars]` 会随部署生效，Secret 必须手动配：
 
-Dashboard → Workers 和 Pages → `sc` → 设置 → 绑定，添加：
+控制台 → Workers → `sc` → 设置 → 绑定，添加：
 
 | 变量名 | 类型 | 值 |
 |---|---|---|
 | `PB` | KV 命名空间 | 上面建好的 sc-pb |
 
-Dashboard → Workers 和 Pages → `sc` → 设置 → 变量，添加：
+控制台 → Workers → `sc` → 设置 → 变量，添加：
 
 | 变量名 | 类型 | 值 |
 |---|---|---|
@@ -90,7 +85,7 @@ Dashboard → Workers 和 Pages → `sc` → 设置 → 变量，添加：
 
 ### 5. 绑自定义域名（可选）
 
-Dashboard → Workers 和 Pages → `sc` → 设置 → 域 → 添加自定义域，填你的域名并按提示解析。没域名也可以先用 `https://sc.qingdeng-c12.workers.dev` 访问。
+控制台 → Workers → `sc` → 设置 → 域 → 添加自定义域，填你的域名并按提示解析。没域名也可以先用 `https://sc.qingdeng-c12.workers.dev` 访问。
 
 本地调试：`npx wrangler dev`，创建要先配好 `TG_BOT_TOKEN` 和 `TG_CHAT_ID`。
 
