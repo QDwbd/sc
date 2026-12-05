@@ -27,6 +27,9 @@ id = "dff3eb51ea094bf09e3e1e95d732d259"
 SITE_TITLE = "粘贴板"
 # 默认过期时间（秒），7 天；页面下拉框可选 10 分钟到 90 天
 DEFAULT_EXPIRY_SECONDS = "604800"
+# Telegram 群组 ID（粘贴内容发到这个群组存着）。注意：Pages 部署时会按这里的 [vars] 重置生产环境的普通变量，
+# 所以 TG_CHAT_ID 必须写在这里，只在后台配会被部署抹掉；TG_BOT_TOKEN 是密钥，绝不能写进仓库，只在后台 Secrets 里配。
+TG_CHAT_ID = "-1005893969601"
 # 部署地址（可选；不填则自动用当前请求的域名；填了就用填的地址生成短链接）
 # DEPLOY_URL = "https://你的域名"
 # TG_CHAT_ID 在 Pages 后台变量里配，这里不写（群组 ID 形如 -100xxxxxxxxxx）
