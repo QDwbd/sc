@@ -23,5 +23,8 @@ SITE_TITLE = "AiMiの上传"
 DEFAULT_EXPIRY_SECONDS = "604800"
 # Telegram 群组 ID（粘贴内容发到这个群组存着）；TG_BOT_TOKEN 是密钥，只放后台 Secrets，不写这里
 TG_CHAT_ID = "-1005893969601"
+# 后台管理地址（不带斜杠，默认 qing，访问地址就是 /qing；改这里就换地址）
+# 后台密码是密钥 ADMIN_PASSWORD，只放后台 Secrets，不写这里
+ADMIN_PATH = "qing"
 # 部署地址（可选；不填则自动用当前请求的域名；填了就用填的地址生成短链接）
 # DEPLOY_URL = "https://你的域名"

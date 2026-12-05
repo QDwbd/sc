@@ -80,6 +80,8 @@ KV 绑定和 `[vars]` 会随部署生效，Secret 必须手动配：
 | `TG_CHAT_ID` | 变量（普通） | 群组 ID，例如 `-100xxxxxxxxxx` |
 | `SITE_TITLE` | 变量（可选） | 站点标题，默认“AiMiの上传” |
 | `DEPLOY_URL` | 变量（可选） | 部署地址，不填则用当前请求的域名 |
+| `ADMIN_PATH` | 变量（普通） | 后台管理地址（不带斜杠），默认 `qing`，访问地址就是 `/qing`；改了就换地址 |
+| `ADMIN_PASSWORD` | Secret（加密） | 后台登录密码 |
 
 没绑 KV 或没配 `TG_BOT_TOKEN` / `TG_CHAT_ID`，创建会失败（未配置 Telegram，500）；配完重新部署一次即可。
 
@@ -91,9 +93,9 @@ KV 绑定和 `[vars]` 会随部署生效，Secret 必须手动配：
 
 ## 后台管理
 
-`/qing`：输入后台密码登录后，列出所有没过期的内容（短链、名称、类型、大小、上传日期、过期时间），过期的不显示；每条可以直接删除，也可以勾选一条或多条（表头复选框全选）后点“删除选中”批量删。
+后台地址是 `/qing`：输入后台密码登录后，列出所有没过期的内容（短链、名称、类型、大小、上传日期、过期时间），过期的不显示；每条可以直接删除，也可以勾选一条或多条（表头复选框全选）后点“删除选中”批量删。
 
-后台密码只放 Worker 后台 Secrets 里（`wrangler secret put ADMIN_PASSWORD`，或在控制台里配），不进仓库。
+地址和密码都走变量：`ADMIN_PATH`（`wrangler.toml` 的 `[vars]` 里，默认 `qing`，改了就换地址）、`ADMIN_PASSWORD`（Worker 后台 Secrets，`wrangler secret put ADMIN_PASSWORD`，或在控制台里配），都不进仓库。
 
 ## 网址形式
 
