@@ -1,26 +1,22 @@
-# AiMiの上传（QDwbd/sc）—— Cloudflare Pages 配置（Advanced Mode）
-# Pages 项目，不是 Workers 项目：前端在 public/，后端是 public/_worker.js（Advanced Mode 单文件入口）。
-# 部署方式：GitHub 直连 Pages 自动部署（见 README），或本地 npx wrangler pages deploy public。
-# Advanced Mode：_worker.js 放在 Pages 输出目录 public/ 里，是唯一的后端入口。
-# 静态文件分流在 _worker.js 里：只有 public/ 真实存在的文件才走 env.ASSETS，其它请求一律走后端。
-# 注意：/<短链>.json/.txt/.js/.html/.png/.css 等带扩展名的原文地址目前仍会被 Pages 静态层拦截（SPA 回退首页），
-# 因为 _worker.js 默认静态优先、Pages 项目开不了 run_worker_first；要彻底修好得迁到 Workers，等用户决定。
-# 存储：Telegram + KV。内容发到 TG 群组，KV（PB）只存元数据；不用 D1，不用 R2。
-# 变量名按 tsy/newtu 那套固定：
-#   TG_BOT_TOKEN（Secret，必填）：新机器人的 token，@BotFather /newbot 拿
-#   TG_CHAT_ID（变量，必填）：新群组的 ID，例如 -100xxxxxxxxxx，机器人要加进群组
-#   PB（KV 绑定，已有，sc-pb）、SITE_TITLE（变量，可选）、DEPLOY_URL（变量，可选）
-# TG_BOT_TOKEN、TG_CHAT_ID 在 Pages 后台 Secrets/变量里配，不要写进仓库、不要写进这个文件。
-# 注意：wrangler.toml 里的绑定只对本地 wrangler 生效；
-#   Pages 线上还要在 Dashboard > Pages > sc-paste > 设置 > Functions 里再绑一次 KV（PB），
-#   并在 设置 > 环境变量 里配好 TG_BOT_TOKEN（Secret）和 TG_CHAT_ID（变量）。
+# AiMiの上传（QDwbd/sc）—— Cloudflare Worker 配置
+# 2026-12-05 从 Pages 迁到 Workers：Pages 项目开不了 run_worker_first，
+# /<短链>.json/.txt/.js 等带扩展名的原文地址会被 Pages 静态层拦截、SPA 回退到首页；
+# Workers 的 [assets] 里 run_worker_first = true，让 Worker 先跑，扩展名地址全部走到后端。
+# 部署方式（二选一，见 README“部署”一节）：
+#   A. Workers Builds（Git 直连自动部署，推荐）：后台 Workers & Pages > Create > GitHub > 选 QDwbd/sc，
+#      生产分支 main，构建命令留空，部署命令 npx wrangler deploy。
+#   B. 本地 wrangler deploy：wrangler login 后在仓库根目录跑 npx wrangler deploy。
+# 注意：TG_BOT_TOKEN 是密钥，绝不能写进仓库，只在 Worker 后台 Secrets 里配（或 wrangler secret put）。
+#   wrangler.toml 里的 [vars]、[[kv_namespaces]]、[assets] 会随每次 wrangler deploy / Workers Builds 部署一起生效。
 
-name = "sc-paste"
+name = "sc"
+main = "worker.js"
 compatibility_date = "2026-09-01"
-pages_build_output_dir = "public"
-# 纯静态 + Advanced Mode _worker.js，无需构建，构建命令留空
-# ASSETS 绑定是 Advanced Mode 自动提供的，wrangler.toml 里不用写 [assets]，也不用写 main。
-build_command = ""
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+run_worker_first = true
 
 [[kv_namespaces]]
 binding = "PB"
@@ -32,10 +28,7 @@ id = "dff3eb51ea094bf09e3e1e95d732d259"
 SITE_TITLE = "AiMiの上传"
 # 默认过期时间（秒），7 天；页面下拉框可选 10 分钟到 90 天
 DEFAULT_EXPIRY_SECONDS = "604800"
-# Telegram 群组 ID（粘贴内容发到这个群组存着）。注意：Pages 部署时会按这里的 [vars] 重置生产环境的普通变量，
-# 所以 TG_CHAT_ID 必须写在这里，只在后台配会被部署抹掉；TG_BOT_TOKEN 是密钥，绝不能写进仓库，只在后台 Secrets 里配。
+# Telegram 群组 ID（粘贴内容发到这个群组存着）；TG_BOT_TOKEN 是密钥，只放后台 Secrets，不写这里
 TG_CHAT_ID = "-1005893969601"
 # 部署地址（可选；不填则自动用当前请求的域名；填了就用填的地址生成短链接）
 # DEPLOY_URL = "https://你的域名"
-# TG_CHAT_ID 在 Pages 后台变量里配，这里不写（群组 ID 形如 -100xxxxxxxxxx）
-# TG_BOT_TOKEN 在 Pages 后台 Secrets 里配，这里不写

@@ -1,35 +1,38 @@
 # AiMiの上传（QDwbd/sc）
 
-全中文、Cloudflare Pages 项目：粘贴文本或上传文件，生成一个短链接分享给别人；也可以当短链用。灵感和接口形式参考了 shz.al（开源项目 pastebin-worker 的功能清单与接口说明），但**所有代码均为原创从零编写，没有复制该项目的任何源码**。
+全中文、Cloudflare Worker：粘贴文本或上传文件，生成一个短链接分享给别人；也可以当短链用。灵感和接口形式参考了 shz.al（开源项目 pastebin-worker 的功能清单与接口说明），但**所有代码均为原创从零编写，没有复制该项目的任何源码**。
 
 仓库：https://github.com/QDwbd/sc
-线上地址：https://sc-paste.pages.dev
+线上地址：（迁移到 Workers 后部署时确定，见下文“部署”）
 
 ## 项目结构
 
 ```
+worker.js      后端入口（Cloudflare Worker）：静态分流 + 全部后端逻辑（后端只有这一份代码）
 public/
   index.html   首页（创建：粘贴 / 拖文件 / 自定义短链 / 过期 / 密码 / 跳转）
   view.html    查看页外壳（查看 / 文章 / 管理都走这个壳，内容由 view.js 调接口取）
   app.js       首页逻辑
   view.js      查看页 / 文章页 / 管理页逻辑（格式切换：纯文本/代码/Markdown/媒体预览）
   style.css    全站样式
-  _routes.json 旧 Functions 路由文件，Advanced Mode 下已不用（留着无害）
-  _worker.js   后端入口（Pages Advanced Mode）：静态分流 + 全部后端逻辑（后端只有这一份代码）
-wrangler.toml  Pages 配置：pages_build_output_dir="public"，构建命令留空
+wrangler.toml  Worker 配置：main="worker.js"，[assets] directory="./public"，run_worker_first=true
 ```
 
 前端与后端是分开的：前端不在后端 JS 字符串里，后端只返回一个薄外壳，界面逻辑都在 `public/` 里。
 
-## Advanced Mode（为什么用它）
+## 为什么是 Workers（从 Pages 迁过来）
 
-本站用 Cloudflare Pages Advanced Mode：`public/_worker.js` 一个文件接管全部请求（Module Worker 写法，见 [Cloudflare 官方文档](https://developers.cloudflare.com/pages/functions/advanced-mode/)）。
+本站原来是 Cloudflare Pages 项目（Advanced Mode，`public/_worker.js` 接管请求），2026-12-05 迁到 Workers，原因只有一个：Pages 开不了 `run_worker_first`。
 
-- `_worker.js` 必须放在 Pages 输出目录 `public/` 里；后端只有这一份代码，旧的 `functions/` 目录已删除（它和 `_worker.js` 是同一份逻辑的重复，删掉不留两份）。
-- `_worker.js` 里先判断是不是 `public/` 真实存在的文件（`/`、`/index.html`、`/view.html`、`/style.css`、`/app.js`、`/view.js`、`/_routes.json`、`/favicon.ico`、`/robots.txt`），是就交给 `env.ASSETS`（Advanced Mode 自动提供的绑定，`wrangler.toml` 里不用写 `[assets]`）；其它请求一律走后端逻辑。
-- 注意：扩展名问题还没完全修好——`/<短链>.json`、`.txt`、`.js`、`.html`、`.png`、`.css` 等带扩展名的原文地址仍会被 Pages 静态层先拦截、找不到文件就 SPA 回退到首页（不存在的短链也返回 200 首页），只有 `.md`、`.pdf`、`.xml` 这类扩展名能走到后端。原因是 `_worker.js` 默认静态资源优先，想让它先跑要开 `run_worker_first`，但 Pages 项目的 `wrangler.toml` 不支持 `[assets]` 小节（校验直接报错），Pages API 里也没有这个字段；唯一走得通的路是把项目从 Pages 迁到 Workers（`[assets]` 里 `run_worker_first = true`），迁移后地址会变，等用户决定。
-- `/_worker.js` 本身不在静态白名单里，请求它会走到后端返回 404 JSON，源码不会被当静态文件暴露。
-- 后端逻辑只改 `public/_worker.js`；`wrangler.toml` 保持 Pages 格式（`pages_build_output_dir="public"`，构建命令留空）。
+- Pages 上 `/_worker.js` 默认静态资源优先：`/<短链>.json`、`.txt`、`.js`、`.html`、`.png`、`.css` 等带扩展名的原文地址会被 Pages 静态层先拦截、找不到文件就 SPA 回退到首页（不存在的短链也返回 200 首页），后端根本跑不到；只有 `.md`、`.pdf`、`.xml` 这类扩展名能走到后端。
+- Pages 项目的 `wrangler.toml` 不支持 `[assets]` 小节（校验直接报错），Pages API 里也没有这个字段，想开 `run_worker_first` 只能迁到 Workers。
+- Workers 的 `wrangler.toml` 里 `[assets]` 配 `directory = "./public"`、`binding = "ASSETS"`、`run_worker_first = true`，Worker 先跑，所有请求（包括带扩展名的原文地址）都走到后端，返回原文或正确的 404 JSON。
+- 迁移时后端入口从 `public/_worker.js` 搬到仓库根目录的 `worker.js`（逻辑不变，只改入口与配置），`public/_worker.js`、`public/_routes.json` 和旧的 `functions/` 目录都已删除；`worker.js` 本身不在 `public/` 里，不会被当静态文件传上去，请求 `/worker.js` 会走到后端返回 404 JSON。
+- 后端逻辑只改 `worker.js`；`wrangler.toml` 是 Workers 格式（`main = "worker.js"`，构建命令留空，不用构建步骤）。
+
+## 部署（Cloudflare Workers）
+
+### 1. 先建 Telegram 机器人和群组（存内容用）
 
 ## 功能
 
@@ -47,7 +50,7 @@ wrangler.toml  Pages 配置：pages_build_output_dir="public"，构建命令留�
 | 原文多格式 | 原文地址直接返回原文（GitHub raw 式），支持 `.<扩展名>`、`/短链/文件名`、`?mime=`、`?a` 下载，见下文“查看格式” |
 | 命令行 | 支持 `curl` 创建、读取、更新、删除，见下文 |
 
-## 部署（Cloudflare Pages，Git 直连自动部署）
+## 部署（Cloudflare Workers，Git 直连自动部署）
 
 ### 1. 先建 Telegram 机器人和群组（存内容用）
 
@@ -56,7 +59,7 @@ wrangler.toml  Pages 配置：pages_build_output_dir="public"，构建命令留�
 1. 在 Telegram 里找 **@BotFather**，发 `/newbot`，按提示起名字，拿到 token（形如 `123456:ABC-DEF...`），这就是 `TG_BOT_TOKEN`。
 2. 新建一个群组（可以是只有你和机器人的群），把刚建的机器人加进群组。
 3. 在群里发一条消息，然后在浏览器打开 `https://api.telegram.org/bot<TG_BOT_TOKEN>/getUpdates`，在返回的 JSON 里找 `chat.id`（群组 ID，形如 `-100xxxxxxxxxx`），这就是 `TG_CHAT_ID`。
-4. token 和群组 ID 都不要写进仓库、不要发给别人；token 只放在 Pages 后台 Secrets 里。
+4. token 和群组 ID 都不要写进仓库、不要发给别人；token 只放在 Worker 后台 Secrets 里（`wrangler secret put TG_BOT_TOKEN`，或在控制台里配）。
 
 ### 2. 再建 KV（存元数据用）
 
@@ -66,24 +69,25 @@ npx wrangler kv namespace create PB
 
 KV 已建好：`sc-pb`，id `dff3eb51ea094bf09e3e1e95d732d259`，已填进 `wrangler.toml`。不用建 D1，不用开 R2。
 
-### 3. Pages 里连接 GitHub
+### 3. 创建 Worker 并部署（二选一）
 
-1. 打开 Cloudflare 控制台 → Workers 和 Pages → 创建 → Pages → 连接到 Git。
-2. 选仓库 **QDwbd/sc**，分支选主分支。
-3. 框架预设选“无”或留空；**构建命令留空**，**构建输出目录填 `public`**。`public/_worker.js` 在输出目录里，Pages 会自动按 Advanced Mode 部署它。
-4. 点保存并部署，Pages 会在每次推代码后自动重新部署。
+**A. Workers Builds（Git 直连自动部署，推荐）：**打开 Cloudflare 控制台 → Workers 和 Pages → 创建 → 连接到 Git → 选仓库 **QDwbd/sc**，分支选主分支；构建命令留空，部署命令 `npx wrangler deploy`。保存后每次推代码都会自动重新部署。
 
-### 4. 在 Pages 后台绑 KV、配 Telegram 变量
+**B. 本地 wrangler deploy：**`wrangler login` 后在仓库根目录跑 `npx wrangler deploy`。`wrangler.toml` 里的 `[vars]`、`[[kv_namespaces]]`、`[assets]` 会随部署一起生效。
 
-`wrangler.toml` 里的绑定只对本地 wrangler 生效，线上还要手动配一次：
+Worker 名字是 `sc`（`wrangler.toml` 里的 `name`），部署后地址是 `https://sc.<账号的 workers.dev 子域名>.workers.dev`，具体子域名看控制台。
 
-Dashboard → Pages → `sc-paste` → 设置 → Functions → 绑定，添加：
+### 4. 在 Worker 后台绑 KV、配 Telegram 变量
+
+`wrangler.toml` 里的绑定只对本地 wrangler 生效，线上还要手动配一次（用方式 A 部署时，`wrangler.toml` 里的 KV 绑定和 `[vars]` 会随部署生效，但 Secret 必须手动配）：
+
+Dashboard → Workers 和 Pages → `sc` → 设置 → 绑定，添加：
 
 | 变量名 | 类型 | 值 |
 |---|---|---|
 | `PB` | KV 命名空间 | 上面建好的 sc-pb |
 
-Dashboard → Pages → `sc-paste` → 设置 → 环境变量，添加：
+Dashboard → Workers 和 Pages → `sc` → 设置 → 变量，添加：
 
 | 变量名 | 类型 | 值 |
 |---|---|---|
@@ -96,9 +100,11 @@ Dashboard → Pages → `sc-paste` → 设置 → 环境变量，添加：
 
 ### 5. 绑自定义域名（可选）
 
-Dashboard → Pages → `sc-paste` → 自定义域 → 设置自定义域，填你的域名并按提示解析。没域名也可以先用 `https://sc-paste.pages.dev` 访问。
+Dashboard → Workers 和 Pages → `sc` → 设置 → 域 → 添加自定义域，填你的域名并按提示解析。没域名也可以先用 `https://sc.<子域名>.workers.dev` 访问。
 
-本地想先试一下也可以：`npx wrangler pages dev public`（会用本地的 KV 绑定，需要先在本地配好；创建还要配 `TG_BOT_TOKEN` 和 `TG_CHAT_ID`，不然会报未配置 Telegram）。
+旧的 Pages 项目 `sc-paste`（`https://sc-paste.pages.dev`，上面还绑了一个自定义域名）后续是留着还是删掉，等部署验证通过后再定。
+
+本地想先试一下也可以：`npx wrangler dev`（会用本地的 KV 绑定，需要先在本地配好；创建还要配 `TG_BOT_TOKEN` 和 `TG_CHAT_ID`，不然会报未配置 Telegram）。
 
 ## 网址形式
 
