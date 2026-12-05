@@ -9,6 +9,9 @@ const 静态资源后缀 = /\.(html|css|js|mjs|png|jpg|jpeg|gif|svg|ico|webp|txt
 
 export async function onRequest(context) {
   const 路径 = new URL(context.request.url).pathname;
+  // 首页 / 直接放行给 Pages  serving public/index.html；
+  // 不能在这里 302 到 /index.html，Pages 的 clean URL 会把 /index.html 308 回 /，造成循环。
+  if (路径 === '/') return context.next();
   if (静态资源后缀.test(路径)) return context.next();
   return 处理请求(context.request, context.env);
 }
