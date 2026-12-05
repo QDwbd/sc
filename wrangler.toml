@@ -8,7 +8,7 @@
 # 注意：wrangler.toml 里的绑定只对本地 wrangler 生效；
 #   Pages 线上还要在 Dashboard > Pages > sc > 设置 > Functions > 绑定 里再绑一次 KV 和 R2（同名 PB / FILES）。
 
-name = "sc"
+name = "sc-paste"
 compatibility_date = "2026-09-01"
 pages_build_output_dir = "public"
 # 纯静态 + Functions，无需构建，构建命令留空

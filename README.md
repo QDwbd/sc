@@ -3,6 +3,7 @@
 全中文、Cloudflare Pages 项目：粘贴文本或上传文件，生成一个短链接分享给别人；也可以当短链用。灵感和接口形式参考了 shz.al（开源项目 pastebin-worker 的功能清单与接口说明），但**所有代码均为原创从零编写，没有复制该项目的任何源码**。
 
 仓库：https://github.com/QDwbd/sc
+线上地址：https://sc-paste.pages.dev
 
 ## 项目结构
 
