@@ -1,4 +1,4 @@
-# 粘贴板（QDwbd/sc）
+# AiMiの上传（QDwbd/sc）
 
 全中文、Cloudflare Pages 项目：粘贴文本或上传文件，生成一个短链接分享给别人；也可以当短链用。灵感和接口形式参考了 shz.al（开源项目 pastebin-worker 的功能清单与接口说明），但**所有代码均为原创从零编写，没有复制该项目的任何源码**。
 
@@ -12,16 +12,27 @@ public/
   index.html   首页（创建：粘贴 / 拖文件 / 自定义短链 / 过期 / 密码 / 跳转）
   view.html    查看页外壳（查看 / 文章 / 管理都走这个壳，内容由 view.js 调接口取）
   app.js       首页逻辑
-  view.js      查看页 / 文章页 / 管理页逻辑（格式切换：纯文本/代码/Markdown/HTML/媒体预览）
+  view.js      查看页 / 文章页 / 管理页逻辑（格式切换：纯文本/代码/Markdown/媒体预览）
   style.css    全站样式
-  _routes.json Pages Functions 路由：只排除本站真正的静态文件，/<短链>.扩展名 不排除
+  _routes.json 旧 Functions 路由文件，Advanced Mode 下已不用（留着无害）
+  _worker.js   后端入口（Pages Advanced Mode）：静态分流 + 全部后端逻辑
 functions/
-  [[path]].js  Pages Functions 统一入口（静态文件未命中时才进这里）
-  _core.js     后端共享核心：创建、读取、更新、删除、跳转、元数据、密码与管理密钥校验
+  [[path]].js  旧 Pages Functions 统一入口，Advanced Mode 下整个 functions/ 目录被忽略，已冻结
+  _core.js     旧后端共享核心，Advanced Mode 下已冻结；当前后端逻辑在 public/_worker.js 里
 wrangler.toml  Pages 配置：pages_build_output_dir="public"，构建命令留空
 ```
 
 前端与后端是分开的：前端不在后端 JS 字符串里，后端只返回一个薄外壳，界面逻辑都在 `public/` 里。
+
+## Advanced Mode（为什么用它）
+
+本站用 Cloudflare Pages Advanced Mode：`public/_worker.js` 一个文件接管全部请求（Module Worker 写法，见 [Cloudflare 官方文档](https://developers.cloudflare.com/pages/functions/advanced-mode/)）。
+
+- `_worker.js` 必须放在 Pages 输出目录 `public/` 里；部署时整个 `functions/` 目录会被忽略，所以 `functions/` 里的两个文件已冻结，不再使用，不要再改它们（快照推送删不了文件，留着只作历史备份）。
+- `_worker.js` 里先判断是不是 `public/` 真实存在的文件（`/`、`/index.html`、`/view.html`、`/style.css`、`/app.js`、`/view.js`、`/_routes.json`、`/favicon.ico`、`/robots.txt`），是就交给 `env.ASSETS`（Advanced Mode 自动提供的绑定，`wrangler.toml` 里不用写 `[assets]`）；其它请求一律走后端逻辑。
+- 这样修了一个真 bug：Functions 模式下，`/<短链>.json`、`.txt`、`.js`、`.html`、`.png`、`.css` 等带扩展名的原文地址会被 Pages 静态层先拦截、找不到文件就 SPA 回退到首页（不存在的短链也返回 200 首页），后端根本跑不到；Advanced Mode 下这些地址全部走到后端，返回原文或正确的 404 JSON。
+- `/_worker.js` 本身不在静态白名单里，请求它会走到后端返回 404 JSON，源码不会被当静态文件暴露。
+- 后端逻辑只改 `public/_worker.js`；`wrangler.toml` 保持 Pages 格式（`pages_build_output_dir="public"`，构建命令留空）。
 
 ## 功能
 
@@ -36,7 +47,6 @@ wrangler.toml  Pages 配置：pages_build_output_dir="public"，构建命令留�
 | 查看页 | 文本直接显示，代码用 highlight.js 高亮（CDN 加载失败时仍可看纯文本），可复制、下载、看原文 |
 | 高亮语言 | 上传时用 `lang` 字段指定（如 `javascript`、`markdown`），存成 `highlightLanguage`；原文带 `X-PB-Highlight-Language` 头；`/d/短链` 里扩展名决定语言，`?lang=` 可覆盖 |
 | 文章渲染 | `/a/短链` 用 marked 把内容渲染成文章（CDN 加载失败时显示纯文本） |
-| HTML 预览 | `/h/短链` 先给警告、确认后把内容放进沙箱 iframe 渲染；只有这个地址渲染 HTML，原文地址永远不渲染成网页 |
 | 原文多格式 | 原文地址直接返回原文（GitHub raw 式），支持 `.<扩展名>`、`/短链/文件名`、`?mime=`、`?a` 下载，见下文“查看格式” |
 | 命令行 | 支持 `curl` 创建、读取、更新、删除，见下文 |
 
@@ -63,7 +73,7 @@ KV 已建好：`sc-pb`，id `dff3eb51ea094bf09e3e1e95d732d259`，已填进 `wran
 
 1. 打开 Cloudflare 控制台 → Workers 和 Pages → 创建 → Pages → 连接到 Git。
 2. 选仓库 **QDwbd/sc**，分支选主分支。
-3. 框架预设选“无”或留空；**构建命令留空**，**构建输出目录填 `public`**。
+3. 框架预设选“无”或留空；**构建命令留空**，**构建输出目录填 `public`**。`public/_worker.js` 在输出目录里，Pages 会自动按 Advanced Mode 部署它（`functions/` 目录会被忽略）。
 4. 点保存并部署，Pages 会在每次推代码后自动重新部署。
 
 ### 4. 在 Pages 后台绑 KV、配 Telegram 变量
@@ -82,7 +92,7 @@ Dashboard → Pages → `sc-paste` → 设置 → 环境变量，添加：
 |---|---|---|
 | `TG_BOT_TOKEN` | Secret（加密） | @BotFather 拿到的机器人 token |
 | `TG_CHAT_ID` | 变量（普通） | 群组 ID，例如 `-100xxxxxxxxxx` |
-| `SITE_TITLE` | 变量（可选） | 站点标题，默认“粘贴板” |
+| `SITE_TITLE` | 变量（可选） | 站点标题，默认“AiMiの上传” |
 | `DEPLOY_URL` | 变量（可选） | 部署地址，不填则用当前请求的域名 |
 
 没绑 KV 或没配 `TG_BOT_TOKEN` / `TG_CHAT_ID`，创建会失败（未配置 Telegram，500）；配完重新部署一次即可。
@@ -105,10 +115,9 @@ Dashboard → Pages → `sc-paste` → 自定义域 → 设置自定义域，填
 | `/abc123.json`、`/abc123/文件名.json` | 原文，扩展名改 Content-Type（见“查看格式”） |
 | `/d/abc123` | 查看页（代码高亮、格式切换、复制/下载/管理入口）；`?lang=` 可覆盖高亮语言 |
 | `/a/abc123` | 渲染成文章（Markdown 渲染成 HTML） |
-| `/h/abc123` | HTML 预览：先给警告、确认后把内容放进沙箱 iframe 渲染 |
 | `/u/abc123` | 跳转到内容里的网址（内容是合法网址才跳，内容超过 2000 字节报 400） |
 | `/m/abc123` | 元数据（JSON：大小、创建时间、过期时间、高亮语言等） |
-| `/e/abc123` | 没有 `e` 这个角色：单字母 role 里除了 d/a/h/m/u 外，其它字母一律按原文处理，和 `/abc123` 返回完全一样 |
+| `/e/abc123` | 没有 `e` 这个角色：单字母 role 里除了 d/a/m/u 外，其它字母一律按原文处理，和 `/abc123` 返回完全一样 |
 | `/abc123:管理密钥` | 管理页（更新、删除） |
 | `/~自定义短链` | 自定义短链也可以这样访问，与 `/自定义短链` 等价 |
 
@@ -124,14 +133,13 @@ Dashboard → Pages → `sc-paste` → 自定义域 → 设置自定义域，填
 | `?mime=<mime>` | 覆盖 Content-Type，如 `?mime=application/json`；格式不对、是文档类型（见下）时一律改成 `text/plain` |
 | `?a` 或 `?download=1` | 强制下载（`Content-Disposition: attachment`），否则默认 inline；有文件名时加 `filename*=UTF-8''编码文件名` |
 | `?lang=<语言>` | 只在 `/d/` 显示页上有效：覆盖高亮语言；原文地址上 `?lang=` 不改变 Content-Type |
-| `/d/<短链>[.<扩展名>]` | 显示页：扩展名决定高亮语言，`?lang=` 可覆盖；页里有格式切换（纯文本 / 代码高亮 / Markdown 渲染 / HTML 渲染 / 图片媒体预览 / 原文 / 下载），切换不刷新页面，`?format=xxx` 写进地址栏方便分享 |
+| `/d/<短链>[.<扩展名>]` | 显示页：扩展名决定高亮语言，`?lang=` 可覆盖；页里有格式切换（纯文本 / 代码高亮 / Markdown 渲染 / 图片媒体预览 / 原文 / 下载），切换不刷新页面，`?format=xxx` 写进地址栏方便分享 |
 | `/a/<短链>` | 文章页：内容按 Markdown 渲染成 HTML（`lang=markdown` 的内容去这里看渲染文章，原文地址本身仍返回原文） |
-| `/h/<短链>` | HTML 预览页：先给警告、确认后把内容放进沙箱 iframe 渲染；没指定 mime 且不是文档类型时默认按 `text/html` 渲染 |
 | `X-PB-Highlight-Language` | 上传时带 `lang` 字段的，原文响应带这个头，告诉客户端高亮语言 |
 
 安全规则（和上游一致）：
 
-- 文档类型（`text/html`、`text/xml`、`application/xml`、`text/xsl`、所有 `*/*+xml`，SVG 除外）和 m3u 播放列表类型（`audio/x-mpegurl` 等）在原文地址一律改成 `text/plain` 返回，原文地址永远不会渲染成网页；想渲染 HTML 只走 `/h/`。
+- 文档类型（`text/html`、`text/xml`、`application/xml`、`text/xsl`、所有 `*/*+xml`，SVG 除外）和 m3u 播放列表类型（`audio/x-mpegurl` 等）在原文地址一律改成 `text/plain` 返回，原文地址永远不会渲染成网页（HTML 预览功能已删除）。
 - SVG 保持 `image/svg+xml`，`<img>` 里能用；直接打开时同样走沙箱。
 - 原文响应一律带 `X-Content-Type-Options: nosniff`；非纯媒体（`image/*`、`audio/*`、`video/*`、`font/*`、`application/pdf` 除外，`+xml` 不算）一律带 `Content-Security-Policy: sandbox allow-scripts allow-forms allow-popups allow-modals`，在浏览器里渲染时跑在不透明源里，拿不到本站的 Cookie 和存储。
 

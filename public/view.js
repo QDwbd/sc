@@ -1,5 +1,5 @@
 // 查看页 / 文章页 / 管理页逻辑：按地址栏的短链调 /m/ 元数据接口与原文接口取内容，再渲染。
-// 地址形式（按上游）：原文 /raw/短链（或 /短链）、显示 /d/短链、文章 /a/短链、HTML 预览 /h/短链、
+// 地址形式（按上游）：原文 /raw/短链（或 /短链）、显示 /d/短链、文章 /a/短链、
 // 元数据 /m/短链、跳转 /u/短链、管理 /短链:管理密钥；格式切换用 ?format=xxx 写进地址栏方便分享。
 (function () {
   var 应用 = document.getElementById('应用');
@@ -18,7 +18,7 @@
       if (查询.get('id')) { 待解析 = 查询.get('id'); }
       else {
         var 段 = 路径.split('/').filter(Boolean);
-        if (段[0] === 'd' || 段[0] === 'a' || 段[0] === 'h' || 段[0] === 'raw') { 是文章 = 段[0] === 'a'; 待解析 = 段[1] || ''; }
+        if (段[0] === 'd' || 段[0] === 'a' || 段[0] === 'raw') { 是文章 = 段[0] === 'a'; 待解析 = 段[1] || ''; }
         else if (段[0]) { 待解析 = 段[0]; }
       }
     }
@@ -87,21 +87,17 @@
   function 是Markdown() {
     return 有效语言() === 'markdown' || 文件扩展名() === 'md' || 文件扩展名() === 'markdown';
   }
-  function 是HTML() {
-    return 有效语言() === 'html' || 文件扩展名() === 'html' || 文件扩展名() === 'htm';
-  }
 
   function 计算可用格式() {
     if (元数据.类型 === '文件' && 原文 === null && !是媒体()) return ['raw'];
     if (是媒体()) return ['media', 'raw'];
     var 列表 = [];
     if (是Markdown()) 列表.push('markdown');
-    if (是HTML()) 列表.push('html');
     列表.push('text', 'code', 'raw');
     return 列表;
   }
   function 格式名(格式) {
-    return { text: '纯文本', code: '代码高亮', markdown: 'Markdown 渲染', html: 'HTML 渲染', media: '预览', raw: '原文' }[格式] || 格式;
+    return { text: '纯文本', code: '代码高亮', markdown: 'Markdown 渲染', media: '预览', raw: '原文' }[格式] || 格式;
   }
 
   async function 主流程() {
@@ -125,7 +121,6 @@
     if (请求格式 && 可用格式.indexOf(请求格式) >= 0) { 当前格式 = 请求格式; }
     else if (是文章 || 模式 === '文章') { 当前格式 = 'markdown'; }
     else if (是媒体()) { 当前格式 = 'media'; }
-    else if (是HTML()) { 当前格式 = 'code'; }
     else if (有效语言()) { 当前格式 = 'code'; }
     else { 当前格式 = 'text'; }
     if (可用格式.indexOf(当前格式) < 0) { 当前格式 = 可用格式[0]; }
@@ -192,13 +187,6 @@
       区.innerHTML = '<pre>' + 转义(原文) + '</pre>';
       return;
     }
-    if (当前格式 === 'html') {
-      区.innerHTML = '<p class="提示">HTML 在沙箱 iframe 里渲染，不会拿到本站权限；完整预览见 <a href="/h/' + 短链 + '">/h/' + 短链 + '</a>。</p>'
-        + '<iframe class="html渲染框" sandbox="allow-scripts allow-forms allow-popups allow-modals"></iframe>';
-      var 框 = 区.querySelector('iframe');
-      if (框) { 框.srcdoc = 原文; }
-      return;
-    }
     if (当前格式 === 'code') {
       区.innerHTML = '<pre id="内容块"><code id="代码块"' + (语言 ? ' class="language-' + 转义(语言) + '"' : '') + '>' + 转义(原文) + '</code></pre>';
       try {
@@ -220,7 +208,6 @@
       + '<a href="/' + 短链 + '?a' + (密码参数() ? '&pwd=' + encodeURIComponent(查询.get('pwd') || '') : '') + '"><button type="button" class="次要">下载</button></a>'
       + '<a href="/d/' + 短链 + '"><button type="button" class="次要">显示页</button></a>'
       + '<a href="/a/' + 短链 + '"><button type="button" class="次要">渲染文章</button></a>'
-      + '<a href="/h/' + 短链 + '"><button type="button" class="次要">HTML 预览</button></a>'
       + (元数据.类型 === '链接' ? '<a href="/u/' + 短链 + '"><button type="button" class="次要">打开跳转链接</button></a>' : '')
       + (管理密钥 ? '<button type="button" class="危险" onclick="删除内容()">删除</button>' : '')
       + '</div>';

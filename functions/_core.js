@@ -1,11 +1,11 @@
-// 粘贴板 —— Cloudflare Pages Functions 共享核心（原创，未引用任何第三方粘贴板代码）
+// AiMiの上传 —— Cloudflare Pages Functions 共享核心（原创，未引用任何第三方代码）
 // 入口在 functions/[[path]].js，调用这里的 处理请求(request, env)。
 // 存储：Telegram + Workers KV。内容一律当文件用 sendDocument 发到 TG 群组，
 // KV（绑定名 PB）只存元数据：短链、tg_file_id、tg_message_id、文件名、文件类型、大小、
 // 创建/过期时间、密码哈希、管理密钥哈希、lang、是否跳转。R2 不开，不用 D1。
 // 配置从 env 取：TG_BOT_TOKEN（Secret）、TG_CHAT_ID（变量），代码里不写死任何 token/chat id。
 // 前端在 public/（index.html / view.html / app.js / view.js / style.css），本文件只返回薄外壳，不塞前端逻辑。
-// 格式行为参考 shz.al 的公开 API 说明（原文 raw、/d/ 显示、/a/ 文章、/h/ 预览、/m/ 元数据、/u/ 跳转），
+// 格式行为参考 shz.al 的公开 API 说明（原文 raw、/d/ 显示、/a/ 文章、/m/ 元数据、/u/ 跳转），
 // 实现全部自己写：路径解析、mime 清洗、raw 响应头都按那套规则自己实现。
 
 // ---------- 常量 ----------
@@ -81,6 +81,15 @@ function 清洗mime(类型) {
   return 修剪;
 }
 
+// 文本类原文响应必须带 charset=UTF-8，否则浏览器没有编码提示、自己猜编码会把中文显示成乱码（上游返回 text/plain;charset=UTF-8）。
+// 只给文本类型补：text/*、application/json、+json 结尾的；已带 charset 的不重复加；图片/音视频/字体/PDF 等二进制不加。
+function 补文本编码(类型) {
+  const 本体 = mime本体(类型) || '';
+  if (/charset\s*=/i.test(类型)) return 类型;
+  if (本体.startsWith('text/') || 本体 === 'application/json' || 本体.endsWith('+json')) return 类型 + ';charset=UTF-8';
+  return 类型;
+}
+
 function 解析高亮语言(输入) {
   if (!输入) return '';
   let 值 = String(输入).trim().toLowerCase();
@@ -100,7 +109,7 @@ function 扩展名推断语言(扩展名) {
 
 // ---------- 路径解析（按上游 parsePath 的规则自己实现） ----------
 // /<role>/<name>[.<ext>][/<filename>][:<管理密码>]，role 是单字母 + /
-// d=显示页、a=文章、h=预览、m=元数据、u=跳转，无 role=原文；其它单字母 role 也按原文处理
+// d=显示页、a=文章、m=元数据、u=跳转，无 role=原文；其它单字母 role 也按原文处理
 function 解析路径(路径名) {
   let 路径 = String(路径名 || '');
   if (路径.startsWith('/')) 路径 = 路径.slice(1);
@@ -206,7 +215,7 @@ function 格式化时间(时间戳) {
 }
 
 function 站点标题(env) {
-  return (env.SITE_TITLE || '粘贴板').toString();
+  return (env.SITE_TITLE || 'AiMiの上传').toString();
 }
 
 function 基础地址(request, env) {
@@ -409,52 +418,6 @@ function 外壳页(标题, 环境, 模式, 短链, 提示, 额外) {
     + '<script src="/view.js"></script></body></html>';
 }
 
-// HTML 预览页（/h/）：顶部栏 + 警告 + 确认后才渲染，内容放进沙箱 iframe。
-// 原文地址本身永远不返回 HTML；这里也不直接用 src 指过去，而是浏览器取回原文后，
-// HTML 用 srcdoc 放进 iframe（base 是 about:srcdoc，相对链接不到本站），其它文档类型用原文地址本身。
-function HTML预览页(env, 选项) {
-  const { 短链, 扩展名, 文件名, 查询串, 帧类型 } = 选项;
-  const 后缀 = 文件名 ? '/' + encodeURIComponent(文件名) : (扩展名 || '');
-  const 原文地址 = '/' + 短链 + 后缀 + (查询串 || '');
-  const 标签 = 短链 + (文件名 ? ' / ' + 文件名 : (扩展名 || ''));
-  const 标题 = 站点标题(env);
-  return '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8">'
-    + '<meta name="viewport" content="width=device-width,initial-scale=1">'
-    + '<meta name="referrer" content="no-referrer">'
-    + '<base href="about:srcdoc">'
-    + '<title>' + 转义网页字符(标签) + ' - ' + 转义网页字符(标题) + '</title>'
-    + '<link rel="stylesheet" href="/style.css"></head><body><div class="wrap">'
-    + '<header class="预览栏"><a href="/">' + 转义网页字符(标题) + '</a>'
-    + '<span class="标签">' + 转义网页字符(标签) + '</span>'
-    + '<span class="预览链接"><a href="/d/' + 转义网页字符(短链) + 后缀 + '">查看源码</a>　'
-    + '<a href="/' + 转义网页字符(短链) + 后缀 + '?a">下载</a></span></header>'
-    + '<section id="html-preview-gate" class="预览确认">'
-    + '<h1>要把这条内容渲染成网页吗？</h1>'
-    + '<p class="sub">它是由用户上传的，不是本站写的，放在沙箱里渲染。</p>'
-    + '<div class="两列"><div><h2>它可以</h2><ul>'
-    + '<li>运行脚本、显示表单、打开弹窗和对话框</li>'
-    + '<li>从其它网站加载资源，作者能知道你来过、大概时间和浏览器</li>'
-    + '<li>伪装成任何网站，包括本站，并让你输入东西</li>'
-    + '</ul></div><div><h2>它不可以</h2><ul>'
-    + '<li>读取本站的 Cookie、登录状态或本地存储</li>'
-    + '<li>读取或修改其它粘贴内容</li>'
-    + '<li>把本页导航走、盖住顶栏，或使用摄像头、麦克风、定位</li>'
-    + '</ul></div></div>'
-    + '<p><button type="button" id="html-preview-render">渲染</button></p>'
-    + '<noscript><p>渲染需要 JavaScript。</p></noscript></section>'
-    + '<p id="html-preview-status" hidden></p>'
-    + '<iframe id="html-preview" class="html渲染框" sandbox="allow-scripts allow-forms allow-popups allow-modals" title="粘贴内容" data-src="' + 转义网页字符(原文地址) + '" data-type="' + 转义网页字符(帧类型) + '" hidden></iframe>'
-    + '<script>(function(){var b=document.getElementById("html-preview-render");if(!b)return;'
-    + 'b.onclick=function(){var f=document.getElementById("html-preview");var s=document.getElementById("html-preview-status");'
-    + 'var g=document.getElementById("html-preview-gate");'
-    + 'fetch(f.dataset.src).then(function(r){if(!r.ok)throw new Error("加载失败");return r.text();}).then(function(t){'
-    + 'if(f.dataset.type==="text/html"){f.srcdoc=t;var m=t.match(/<title[^>]*>([^<]*)<\\/title>/i);if(m)document.title=m[1]+" - '+转义网页字符(标题).replace(/'/g, "\\'")+'";}'
-    + 'else{f.src=f.dataset.src;}'
-    + 'f.hidden=false;g.hidden=true;b.disabled=true;'
-    + '}).catch(function(e){s.hidden=false;s.textContent="加载失败："+e.message;});};})();</script>'
-    + '</div></body></html>';
-}
-
 // ---------- 创建：同时兼容网页表单、JSON 与上游风格的表单字段 ----------
 // 表单字段：c=内容，e=过期（7d / 10m / 秒数），s=管理密码，n=自定义短链，p=私密长短链，lang=高亮语言
 // 本站扩展：password=访问密码，redirect=1 为链接跳转；JSON 字段：content / custom / expiry / password / redirect / lang
@@ -627,7 +590,7 @@ function 决定原文类型(request, 记录, 解析) {
   const 文件名 = 解析.文件名 || 记录.文件名 || '';
   const 文件名类型 = 文件名 && 文件名.includes('.') ? 扩展名对应类型(文件名.slice(文件名.lastIndexOf('.'))) : '';
   const 原始 = mime参数 || 扩展名类型 || 文件名类型 || 纯文本类型;
-  return 清洗mime(原始);
+  return 补文本编码(清洗mime(原始));
 }
 
 async function 取回内容文本(env, 记录) {
@@ -727,7 +690,7 @@ export async function 处理请求(request, env) {
       if (路径 === '/' && 有效方法 === 'GET') return new Response(null, { status: 302, headers: { location: '/index.html' } });
       if (路径 === '/' && 方法 === 'POST') return await 处理创建(request, env);
       if (路径 === '/api' && 有效方法 === 'GET') {
-        return 返回JSON({ 成功: true, 说明: '粘贴板接口', 创建: 'POST / 或 POST /api/paste（字段 c/e/s/n/p/lang，见中文说明）', 读取: 'GET /短链（原文）/raw/短链（原文别名）/d/短链（查看页）/a/短链（文章）/h/短链（HTML 预览）/u/短链（跳转）/m/短链（元数据）', 更新: 'PUT /短链:管理密钥', 删除: 'DELETE /短链:管理密钥' });
+        return 返回JSON({ 成功: true, 说明: 'AiMiの上传接口', 创建: 'POST / 或 POST /api/paste（字段 c/e/s/n/p/lang，见中文说明）', 读取: 'GET /短链（原文）/raw/短链（原文别名）/d/短链（查看页）/a/短链（文章）/u/短链（跳转）/m/短链（元数据）', 更新: 'PUT /短链:管理密钥', 删除: 'DELETE /短链:管理密钥' });
       }
       if (路径 === '/api/config' && 有效方法 === 'GET') {
         return 返回JSON({ 成功: true, 默认过期秒数, 最长过期秒数: 7776000, 单次上传上限字节: 单次上传上限, 文本存入键值上限字节: 文本存入键值上限, 过期选项, 常用高亮语言, 跳转内容上限字节: 跳转内容上限, telegramConfigured: TG已配置(env), telegram配置: TG已配置(env) });
@@ -767,9 +730,11 @@ export async function 处理请求(request, env) {
       }
       if (!解析.短链) return 返回错误('invalid path: paste name is empty', 400);
       if (!/^[A-Za-z0-9+_\-[\]*$@,;]{1,32}$/.test(解析.短链)) return 返回错误('短链格式不正确', 400);
+      // /h/ HTML 预览已删除：任何 /h/ 请求一律 404，不查记录、不验密码
+      if (解析.角色 === 'h') return 返回错误('内容不存在或已过期', 404);
       const 记录 = await 读取记录(env, 解析.短链);
       if (!记录) {
-        if (有效方法 === 'GET' && (request.headers.get('accept') || '').includes('text/html') && (解析.角色 === 'd' || 解析.角色 === 'a' || 解析.角色 === 'h')) {
+        if (有效方法 === 'GET' && (request.headers.get('accept') || '').includes('text/html') && (解析.角色 === 'd' || 解析.角色 === 'a')) {
           return new Response(外壳页('内容不存在', env, '不存在', 解析.短链), { status: 404, headers: { 'content-type': 'text/html; charset=utf-8' } });
         }
         return 返回错误('内容不存在或已过期', 404);
@@ -816,16 +781,8 @@ export async function 处理请求(request, env) {
           return new Response(外壳页('文章', env, '文章', 解析.短链, '', { canonical: 规范地址, format: 'markdown' }), { headers: { 'content-type': 'text/html; charset=utf-8' } });
         }
         case 'h': {
-          // 预览帧的类型：?mime=、扩展名、文件名里有就按那个来；都没指定且不是文档类型时默认按 text/html 渲染
-          const 查询 = 地址.searchParams;
-          const 真实类型 = 查询.get('mime')
-            || (解析.扩展名 ? 扩展名对应类型(解析.扩展名) : '')
-            || (记录.文件名 ? 扩展名对应类型(记录.文件名.slice(记录.文件名.lastIndexOf('.'))) : '')
-            || 纯文本类型;
-          let 帧类型 = mime本体(真实类型) || 'text/plain';
-          if (!查询.has('mime') && !解析.扩展名 && !是否文档类型(帧类型)) 帧类型 = 'text/html';
-          if (是否HEAD) return new Response(null, { status: 200, headers: { 'content-type': 'text/html; charset=utf-8' } });
-          return new Response(HTML预览页(env, { 短链: 解析.短链, 扩展名: 解析.扩展名, 文件名: 解析.文件名, 查询串: 地址.search, 帧类型 }), { headers: { 'content-type': 'text/html; charset=utf-8' } });
+          // /h/ HTML 预览已删除：明确返回 404，不再渲染 HTML，也不按原文返回
+          return 返回错误('内容不存在或已过期', 404);
         }
         case 'd': {
           // 显示页：扩展名决定高亮语言，?lang= 可覆盖，其次用上传时存的 lang

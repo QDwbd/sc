@@ -1,6 +1,10 @@
-# 粘贴板（QDwbd/sc）—— Cloudflare Pages 配置
-# 这是 Pages 项目，不是 Workers 项目：前端在 public/，后端在 functions/。
+# AiMiの上传（QDwbd/sc）—— Cloudflare Pages 配置（Advanced Mode）
+# Pages 项目，不是 Workers 项目：前端在 public/，后端是 public/_worker.js（Advanced Mode 单文件入口）。
 # 部署方式：GitHub 直连 Pages 自动部署（见 README），或本地 npx wrangler pages deploy public。
+# Advanced Mode：_worker.js 必须放在 Pages 输出目录 public/ 里；部署时整个 functions/ 目录会被忽略，
+# 所以 functions/[[path]].js、functions/_core.js 已冻结不再使用，留着只作历史备份，不要再改。
+# 静态文件分流在 _worker.js 里：只有 public/ 真实存在的文件才走 env.ASSETS，其它请求一律走后端，
+# 包括 /<短链>.json/.txt/.js/.html/.png/.css 等带扩展名的原文地址（Functions 模式下这些会被 Pages 静态层拦截）。
 # 存储：Telegram + KV。内容发到 TG 群组，KV（PB）只存元数据；不用 D1，不用 R2。
 # 变量名按 tsy/newtu 那套固定：
 #   TG_BOT_TOKEN（Secret，必填）：新机器人的 token，@BotFather /newbot 拿
@@ -14,7 +18,8 @@
 name = "sc-paste"
 compatibility_date = "2026-09-01"
 pages_build_output_dir = "public"
-# 纯静态 + Functions，无需构建，构建命令留空
+# 纯静态 + Advanced Mode _worker.js，无需构建，构建命令留空
+# ASSETS 绑定是 Advanced Mode 自动提供的，wrangler.toml 里不用写 [assets]，也不用写 main。
 build_command = ""
 
 [[kv_namespaces]]
@@ -24,7 +29,7 @@ id = "dff3eb51ea094bf09e3e1e95d732d259"
 
 [vars]
 # 站点标题（显示在首页和浏览器标签上）
-SITE_TITLE = "粘贴板"
+SITE_TITLE = "AiMiの上传"
 # 默认过期时间（秒），7 天；页面下拉框可选 10 分钟到 90 天
 DEFAULT_EXPIRY_SECONDS = "604800"
 # Telegram 群组 ID（粘贴内容发到这个群组存着）。注意：Pages 部署时会按这里的 [vars] 重置生产环境的普通变量，
