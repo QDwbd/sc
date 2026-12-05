@@ -1,9 +1,9 @@
 # AiMiの上传（QDwbd/sc）
 
-全中文、Cloudflare Worker：粘贴文本或上传文件，生成一个短链接分享给别人；也可以当短链用。灵感和接口形式参考了 shz.al（开源项目 pastebin-worker 的功能清单与接口说明），但**所有代码均为原创从零编写，没有复制该项目的任何源码**。
+全中文粘贴板，跑在 Cloudflare Worker 上：粘贴文本或上传文件，生成一个短链接分享给别人；也可以当短链用。
 
 仓库：https://github.com/QDwbd/sc
-线上地址：（迁移到 Workers 后部署时确定，见下文“部署”）
+线上地址：https://sc.qingdeng-c12.workers.dev
 
 ## 项目结构
 
@@ -20,19 +20,11 @@ wrangler.toml  Worker 配置：main="worker.js"，[assets] directory="./public"�
 
 前端与后端是分开的：前端不在后端 JS 字符串里，后端只返回一个薄外壳，界面逻辑都在 `public/` 里。
 
-## 为什么是 Workers（从 Pages 迁过来）
+## 为什么是 Workers
 
-本站原来是 Cloudflare Pages 项目（Advanced Mode，`public/_worker.js` 接管请求），2026-12-05 迁到 Workers，原因只有一个：Pages 开不了 `run_worker_first`。
-
-- Pages 上 `/_worker.js` 默认静态资源优先：`/<短链>.json`、`.txt`、`.js`、`.html`、`.png`、`.css` 等带扩展名的原文地址会被 Pages 静态层先拦截、找不到文件就 SPA 回退到首页（不存在的短链也返回 200 首页），后端根本跑不到；只有 `.md`、`.pdf`、`.xml` 这类扩展名能走到后端。
-- Pages 项目的 `wrangler.toml` 不支持 `[assets]` 小节（校验直接报错），Pages API 里也没有这个字段，想开 `run_worker_first` 只能迁到 Workers。
+- Pages 开不了 `run_worker_first`：`/<短链>.json`、`.txt`、`.js`、`.html`、`.png`、`.css` 等带扩展名的原文地址会被 Pages 静态层先拦截、找不到文件就 SPA 回退到首页（不存在的短链也返回 200 首页），后端根本跑不到；只有 `.md`、`.pdf`、`.xml` 这类扩展名能走到后端。
 - Workers 的 `wrangler.toml` 里 `[assets]` 配 `directory = "./public"`、`binding = "ASSETS"`、`run_worker_first = true`，Worker 先跑，所有请求（包括带扩展名的原文地址）都走到后端，返回原文或正确的 404 JSON。
-- 迁移时后端入口从 `public/_worker.js` 搬到仓库根目录的 `worker.js`（逻辑不变，只改入口与配置），`public/_worker.js`、`public/_routes.json` 和旧的 `functions/` 目录都已删除；`worker.js` 本身不在 `public/` 里，不会被当静态文件传上去，请求 `/worker.js` 会走到后端返回 404 JSON。
-- 后端逻辑只改 `worker.js`；`wrangler.toml` 是 Workers 格式（`main = "worker.js"`，构建命令留空，不用构建步骤）。
-
-## 部署（Cloudflare Workers）
-
-### 1. 先建 Telegram 机器人和群组（存内容用）
+- 后端入口是仓库根目录的 `worker.js`；`worker.js` 本身不在 `public/` 里，不会被当静态文件传上去，请求 `/worker.js` 会走到后端返回 404 JSON。
 
 ## 功能
 
@@ -75,7 +67,7 @@ KV 已建好：`sc-pb`，id `dff3eb51ea094bf09e3e1e95d732d259`，已填进 `wran
 
 **B. 本地 wrangler deploy：**`wrangler login` 后在仓库根目录跑 `npx wrangler deploy`。`wrangler.toml` 里的 `[vars]`、`[[kv_namespaces]]`、`[assets]` 会随部署一起生效。
 
-Worker 名字是 `sc`（`wrangler.toml` 里的 `name`），部署后地址是 `https://sc.<账号的 workers.dev 子域名>.workers.dev`，具体子域名看控制台。
+Worker 名字是 `sc`，线上地址是 `https://sc.qingdeng-c12.workers.dev`。
 
 ### 4. 在 Worker 后台绑 KV、配 Telegram 变量
 
@@ -100,9 +92,7 @@ Dashboard → Workers 和 Pages → `sc` → 设置 → 变量，添加：
 
 ### 5. 绑自定义域名（可选）
 
-Dashboard → Workers 和 Pages → `sc` → 设置 → 域 → 添加自定义域，填你的域名并按提示解析。没域名也可以先用 `https://sc.<子域名>.workers.dev` 访问。
-
-旧的 Pages 项目 `sc-paste`（`https://sc-paste.pages.dev`，上面还绑了一个自定义域名）后续是留着还是删掉，等部署验证通过后再定。
+Dashboard → Workers 和 Pages → `sc` → 设置 → 域 → 添加自定义域，填你的域名并按提示解析。没域名也可以先用 `https://sc.qingdeng-c12.workers.dev` 访问。
 
 本地想先试一下也可以：`npx wrangler dev`（会用本地的 KV 绑定，需要先在本地配好；创建还要配 `TG_BOT_TOKEN` 和 `TG_CHAT_ID`，不然会报未配置 Telegram）。
 
@@ -126,7 +116,7 @@ Dashboard → Workers 和 Pages → `sc` → 设置 → 域 → 添加自定义�
 
 ## 查看格式
 
-原文地址（`/<短链>`、`/raw/<短链>`）永远直接返回原文内容本身，不套查看页外壳、不走 JS 渲染，像 GitHub raw 一样。格式按上游 pastebin-worker 的规则：
+原文地址（`/<短链>`、`/raw/<短链>`）永远直接返回原文内容本身，不套查看页外壳、不走 JS 渲染，像 GitHub raw 一样。
 
 | 写法 | 作用 |
 |---|---|
@@ -140,7 +130,7 @@ Dashboard → Workers 和 Pages → `sc` → 设置 → 域 → 添加自定义�
 | `/a/<短链>` | 文章页：内容按 Markdown 渲染成 HTML（`lang=markdown` 的内容去这里看渲染文章，原文地址本身仍返回原文） |
 | `X-PB-Highlight-Language` | 上传时带 `lang` 字段的，原文响应带这个头，告诉客户端高亮语言 |
 
-安全规则（和上游一致）：
+安全规则：
 
 - 文档类型（`text/html`、`text/xml`、`application/xml`、`text/xsl`、所有 `*/*+xml`，SVG 除外）和 m3u 播放列表类型（`audio/x-mpegurl` 等）在原文地址一律改成 `text/plain` 返回，原文地址永远不会渲染成网页（HTML 预览功能已删除）。
 - SVG 保持 `image/svg+xml`，`<img>` 里能用；直接打开时同样走沙箱。
@@ -160,7 +150,7 @@ Dashboard → Workers 和 Pages → `sc` → 设置 → 域 → 添加自定义�
 ### 创建
 
 ```bash
-# 文本（表单字段与 shz.al 同款：c=内容，e=过期，s=管理密码，n=自定义短链，p=私密，lang=高亮语言）
+# 文本（表单字段：c=内容，e=过期，s=管理密码，n=自定义短链，p=私密，lang=高亮语言）
 curl -F c='你好，世界' https://你的域名/
 curl -F c='你好' -Fe=7d -Fn=我的短链 -Fs=我的管理密码 https://你的域名/
 curl -F c='console.log(1)' -Flang=javascript https://你的域名/
@@ -195,7 +185,7 @@ curl -X POST https://你的域名/api/paste \
 }
 ```
 
-自定义短链时 `url` 是 `https://你的域名/~自定义短链`；`manageUrl` 只在创建时返回一次，请保存好。
+自定义短链时 `url` 是 `https://你的域名/~自定义短链`；链接跳转模式下 `url` 是 `https://你的域名/u/abc123`，否则是 `https://你的域名/abc123`；`manageUrl` 只在创建时返回一次，请保存好。
 
 ### 读取
 

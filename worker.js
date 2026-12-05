@@ -1,29 +1,18 @@
-// AiMiの上传 —— Cloudflare Worker 入口（worker.js）
-// 从 Pages Advanced Mode（public/_worker.js）迁过来，逻辑不变，只改入口与配置。
-// 迁移原因：Pages 项目开不了 run_worker_first，/<短链>.json/.txt/.js 等带扩展名的原文地址
-// 会被 Pages 静态层拦截、SPA 回退到首页；Workers 的 [assets] 里 run_worker_first = true
-// 让 Worker 先跑，扩展名地址全部走到后端。
-// 静态分流：public/ 里真实存在的文件（/、/index.html、/view.html、/style.css、/app.js、/view.js、
-// /favicon.ico、/robots.txt）才交给 env.ASSETS；其它所有请求一律走后端。
-// 注意：worker.js 本身不在 public/ 里，不会被当静态文件传上去；请求 /worker.js 会走到后端返回 404 JSON。
-// 存储：Telegram + Workers KV。内容一律当文件用 sendDocument 发到 TG 群组，
-// KV（绑定名 PB）只存元数据：短链、tg_file_id、tg_message_id、文件名、文件类型、大小、
-// 创建/过期时间、密码哈希、管理密钥哈希、lang、是否跳转。R2 不开，不用 D1。
-// 配置从 env 取：TG_BOT_TOKEN（Secret）、TG_CHAT_ID（变量），代码里不写死任何 token/chat id。
-// 前端在 public/（index.html / view.html / app.js / view.js / style.css），本文件只返回薄外壳，不塞前端逻辑。
-// 格式行为参考 shz.al 的公开 API 说明（原文 raw、/d/ 显示、/a/ 文章、/m/ 元数据、/u/ 跳转），
-// 实现全部自己写：路径解析、mime 清洗、raw 响应头都按那套规则自己实现。
+// AiMiの上传 —— Cloudflare Worker 入口
+// 静态分流：public/ 里真实存在的文件才走 env.ASSETS，其余请求一律走后端。
+// 存储：内容存 Telegram，KV（绑定名 PB）只存元数据；配置从 env 取，代码里不写死 token / chat id。
+// 前端在 public/，本文件只返回薄外壳，不塞前端逻辑。
 
 // ---------- 常量 ----------
 const 纯文本类型 = 'text/plain;charset=UTF-8';
 const 原文沙箱策略 = 'sandbox allow-scripts allow-forms allow-popups allow-modals';
-// 上游默认禁用的 mime：m3u 播放列表类型
+// 禁用的 mime：m3u 播放列表类型
 const 禁用原文类型 = ['audio/x-mpegurl', 'application/vnd.apple.mpegurl', 'application/x-mpegurl'];
 const 跳转内容上限 = 2000; // /u/ 跳转的内容最长字节数
 const 高亮语言正则 = /^[\w+#.-]{1,64}$/;
 const 高亮语言别名 = { js: 'javascript', ts: 'typescript', md: 'markdown', sh: 'bash', txt: 'plaintext', text: 'plaintext', py: 'python', rs: 'rust' };
 const 常用高亮语言 = ['markdown', 'javascript', 'typescript', 'python', 'rust', 'go', 'java', 'c', 'cpp', 'json', 'html', 'css', 'sql', 'bash', 'shell', 'yaml', 'xml', 'plaintext'];
-// 扩展名 -> mime（按常见 mime 数据库；html/xml 等文档类型先取到，再由 sanitizeMime 统一改成纯文本）
+// 扩展名 -> mime；html/xml 等文档类型先取到，再由 清洗mime 统一改成纯文本
 const 扩展名类型表 = {
   json: 'application/json', txt: 'text/plain', md: 'text/markdown', markdown: 'text/markdown',
   js: 'text/javascript', mjs: 'text/javascript', ts: 'video/mp2t', css: 'text/css',
@@ -62,7 +51,7 @@ const 短链字符表 = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ012
 const 管理密钥字符表 = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
 const 允许的文本类型 = ['text/plain', 'text/markdown', 'text/html', 'text/css', 'text/javascript', 'application/json'];
 
-// ---------- mime 小工具（按上游 mime.ts 的规则自己实现） ----------
+// ---------- mime 小工具 ----------
 // 取 mime 的 type/subtype 本体（去掉参数、小写），格式不对返回 null
 function mime本体(类型) {
   const 本体 = String(类型 || '').split(';', 1)[0].trim().toLowerCase();
@@ -87,8 +76,7 @@ function 清洗mime(类型) {
   return 修剪;
 }
 
-// 文本类原文响应必须带 charset=UTF-8，否则浏览器没有编码提示、自己猜编码会把中文显示成乱码（上游返回 text/plain;charset=UTF-8）。
-// 只给文本类型补：text/*、application/json、+json 结尾的；已带 charset 的不重复加；图片/音视频/字体/PDF 等二进制不加。
+// 文本类补 charset=UTF-8，否则浏览器猜编码会把中文显示成乱码；只给文本类型补，二进制不加。
 function 补文本编码(类型) {
   const 本体 = mime本体(类型) || '';
   if (/charset\s*=/i.test(类型)) return 类型;
@@ -113,7 +101,7 @@ function 扩展名推断语言(扩展名) {
   return 扩展名语言表[String(扩展名).trim().toLowerCase().replace(/^\./, '')] || '';
 }
 
-// ---------- 路径解析（按上游 parsePath 的规则自己实现） ----------
+// ---------- 路径解析 ----------
 // /<role>/<name>[.<ext>][/<filename>][:<管理密码>]，role 是单字母 + /
 // d=显示页、a=文章、m=元数据、u=跳转，无 role=原文；其它单字母 role 也按原文处理
 function 解析路径(路径名) {
@@ -254,7 +242,6 @@ function 默认上传文件名(短链, 输入) {
   return 短链 + '.txt';
 }
 
-// 上传到 Telegram：sendDocument 发到 TG 群组，返回 file_id 和 message_id（照 tsy 的做法）
 async function 上传到Telegram(env, 数据, 文件名, 文件类型) {
   if (!TG已配置(env)) throw TG错误(500, '未配置 Telegram，请在 Worker 后台配好 TG_BOT_TOKEN 和 TG_CHAT_ID');
   const 表单 = new FormData();
@@ -309,7 +296,6 @@ async function 获取TG文件路径(env, fileId) {
   throw TG错误(502, '获取文件失败，请稍后重试');
 }
 
-// 从 TG 文件服务器流式取回内容，Range 请求头透传（照 tsy 的做法）
 async function 取回TG文件响应(env, fileId, request) {
   const 路径 = await 获取TG文件路径(env, fileId);
   const 头 = new Headers();
@@ -323,7 +309,6 @@ async function 取回TG文件响应(env, fileId, request) {
   return 响应;
 }
 
-// 删 TG 消息：尽力而为，失败忽略，不阻塞删除返回
 async function 删除TG消息(env, messageId) {
   if (!messageId || !TG已配置(env)) return;
   try {
@@ -352,8 +337,6 @@ async function 保存记录(env, 记录) {
 
 async function 删除记录(env, 记录) {
   await env.PB.delete('paste:' + 记录.短链);
-  // KV 过期后 TG 里的文件会成孤儿文件（没有 file_id 就访问不到，README 里已注明）；
-  // 这里是主动删除/过期清理时尽力删 TG 消息，失败忽略。
   if (记录.tg_message_id) await 删除TG消息(env, 记录.tg_message_id);
   else if (记录.存储位置 === '对象存储' && 记录.对象键 && env.FILES) {
     await env.FILES.delete(记录.对象键).catch(() => {});
@@ -375,7 +358,6 @@ async function 读取旧内容(env, 记录) {
   return 记录.内容 ?? '';
 }
 
-// 流式取回内容（原文用）：TG 记录走 TG 文件流，旧记录走 KV
 async function 读取内容响应(env, 记录, request) {
   if (记录.tg_file_id) return await 取回TG文件响应(env, 记录.tg_file_id, request);
   const 内容 = await 读取旧内容(env, 记录);
@@ -407,7 +389,7 @@ async function 检查管理密钥(记录, 管理密钥) {
   return (await 求哈希(管理密钥)) === 记录.管理密钥哈希;
 }
 
-// ---------- 页面外壳（薄壳：只给标题/模式/短链，真正的界面在 public/view.html + public/view.js 里） ----------
+// ---------- 页面外壳（薄壳：真正的界面在 public/view.html + public/view.js 里） ----------
 function 外壳页(标题, 环境, 模式, 短链, 提示, 额外) {
   const 附加 = 额外 || {};
   const 语言 = 附加.lang ? '" data-lang="' + 转义网页字符(附加.lang) : '';
@@ -424,9 +406,9 @@ function 外壳页(标题, 环境, 模式, 短链, 提示, 额外) {
     + '<script src="/view.js?v=2"></script></body></html>';
 }
 
-// ---------- 创建：同时兼容网页表单、JSON 与上游风格的表单字段 ----------
+// ---------- 创建：兼容网页表单、JSON ----------
 // 表单字段：c=内容，e=过期（7d / 10m / 秒数），s=管理密码，n=自定义短链，p=私密长短链，lang=高亮语言
-// 本站扩展：password=访问密码，redirect=1 为链接跳转；JSON 字段：content / custom / expiry / password / redirect / lang
+// 扩展字段：password=访问密码，redirect=1 为链接跳转；JSON 字段：content / custom / expiry / password / redirect / lang
 async function 读取创建输入(request) {
   const 类型 = (request.headers.get('content-type') || '').toLowerCase();
   const 查询 = new URL(request.url).searchParams;
@@ -483,7 +465,7 @@ function 创建结果地址(request, env, 记录, 管理密钥, 是否自定义)
   const 显示短链 = 是否自定义 ? '~' + 记录.短链 : 记录.短链;
   return {
     成功: true,
-    url: 根 + '/' + 显示短链,
+    url: 记录.是否跳转 ? 根 + '/u/' + 显示短链 : 根 + '/' + 显示短链,
     manageUrl: 根 + '/' + 记录.短链 + ':' + 管理密钥,
     expirationSeconds: 记录.过期秒数,
     createdAt: new Date(记录.创建时间).toISOString(),
@@ -531,7 +513,6 @@ async function 处理创建(request, env) {
     管理密钥哈希: await 求哈希(管理密钥), 是否跳转: 输入.是否跳转,
     lang: 输入.高亮语言 || '', highlightLanguage: 输入.高亮语言 || '',
   };
-  // 内容一律当文件发到 Telegram，KV 只存元数据（file_id、message_id 等）
   const 待传数据 = 输入.数据 ? 输入.数据 : new TextEncoder().encode(输入.文本 || '');
   const 上传文件名 = 默认上传文件名(短链, 输入);
   let 上传结果;
@@ -559,7 +540,6 @@ async function 处理更新(request, env, 记录, 管理密钥) {
   const 现在 = Date.now();
   const 旧消息 = 记录.tg_message_id;
   const 是否文本 = 输入.文本 !== null;
-  // 新内容先重新发到 Telegram，拿到新 file_id 再更新 KV，旧 TG 消息随后尽力删除
   const 待传数据 = 输入.数据 ? 输入.数据 : new TextEncoder().encode(输入.文本 || '');
   const 上传文件名 = 默认上传文件名(记录.短链, { ...输入, 文件名: 输入.文件名 || 记录.文件名 });
   let 上传结果;
@@ -583,9 +563,9 @@ async function 处理更新(request, env, 记录, 管理密钥) {
   return 返回JSON(创建结果地址(request, env, 记录, 管理密钥, false));
 }
 
-// ---------- 读取：原文 raw（按上游规则） ----------
-// Content-Type 优先级：?mime= > .ext 的 mime > 上传文件名的 mime > text/plain;charset=UTF-8，
-// 再过 sanitizeMime：格式不对、文档类型（SVG 除外）、禁用类型一律改成纯文本，所以原文地址永远不会渲染成网页。
+// ---------- 读取：原文 raw ----------
+// Content-Type 优先级：?mime= > .ext 的 mime > 上传文件名的 mime > text/plain;charset=UTF-8；
+// 再过 清洗mime：格式不对、文档类型（SVG 除外）、禁用类型一律改成纯文本，原文地址永远不会渲染成网页。
 // 响应头：X-Content-Type-Options: nosniff 一律加；非纯媒体一律加 Content-Security-Policy: sandbox；
 // 有 lang 时加 X-PB-Highlight-Language；Content-Disposition 默认 inline，?a 或 ?download 时变 attachment，
 // 有文件名时加 filename*=UTF-8''编码文件名。
@@ -649,7 +629,6 @@ function 返回原始内容(request, 记录, 内容, 解析, 选项) {
 }
 
 async function 校验查看密码(request, env, 记录) {
-  // 返回：通过 / 需要密码 / 密码错误
   if (!记录.密码哈希) return '通过';
   const 查询 = new URL(request.url).searchParams;
   const 密码 = 查询.get('pwd') || 查询.get('password') || request.headers.get('x-access-password') || '';
@@ -671,7 +650,6 @@ function 元数据对象(记录) {
   };
 }
 
-// 原文分支：浏览器和 curl 都直接返回原文本身，不套查看页外壳
 async function 处理原文(request, env, 记录, 解析, 地址, 是否HEAD) {
   if (记录.类型 === '链接' && 地址.searchParams.has('go')) {
     const 目标 = await 取回内容文本(env, 记录);
@@ -787,7 +765,6 @@ export async function 处理请求(request, env) {
           return new Response(外壳页('文章', env, '文章', 解析.短链, '', { canonical: 规范地址, format: 'markdown' }), { headers: { 'content-type': 'text/html; charset=utf-8' } });
         }
         case 'h': {
-          // /h/ HTML 预览已删除：明确返回 404，不再渲染 HTML，也不按原文返回
           return 返回错误('内容不存在或已过期', 404);
         }
         case 'd': {

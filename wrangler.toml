@@ -1,13 +1,6 @@
 # AiMiの上传（QDwbd/sc）—— Cloudflare Worker 配置
-# 2026-12-05 从 Pages 迁到 Workers：Pages 项目开不了 run_worker_first，
-# /<短链>.json/.txt/.js 等带扩展名的原文地址会被 Pages 静态层拦截、SPA 回退到首页；
-# Workers 的 [assets] 里 run_worker_first = true，让 Worker 先跑，扩展名地址全部走到后端。
-# 部署方式（二选一，见 README“部署”一节）：
-#   A. Workers Builds（Git 直连自动部署，推荐）：后台 Workers & Pages > Create > GitHub > 选 QDwbd/sc，
-#      生产分支 main，构建命令留空，部署命令 npx wrangler deploy。
-#   B. 本地 wrangler deploy：wrangler login 后在仓库根目录跑 npx wrangler deploy。
-# 注意：TG_BOT_TOKEN 是密钥，绝不能写进仓库，只在 Worker 后台 Secrets 里配（或 wrangler secret put）。
-#   wrangler.toml 里的 [vars]、[[kv_namespaces]]、[assets] 会随每次 wrangler deploy / Workers Builds 部署一起生效。
+# [assets] 开 run_worker_first：Worker 先跑，带扩展名的原文地址（.json/.txt/.js 等）全部走到后端，不会被静态层拦截。
+# TG_BOT_TOKEN 是密钥，绝不能写进仓库，只在 Worker 后台 Secrets 里配（或 wrangler secret put）。
 
 name = "sc"
 main = "worker.js"
