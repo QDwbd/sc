@@ -50,7 +50,7 @@ README.md      说明和部署教程
 ### 3. 创建 Worker 并贴代码
 
 1. 控制台 → Workers → 创建 → 选 Hello World 模板，名字填 `sc`，部署。
-2. 打开刚建好的 Worker，点「编辑代码」，把默认代码全删掉，把 `worker.js` 的全部内容贴进去，点「部署」。
+2. 打开刚建好的 Worker，点「编辑代码」，把 `worker.js` 的全部内容贴进去，替换掉默认代码，点「部署」。
 
 ### 4. 绑 KV、配变量和密钥
 
@@ -119,7 +119,7 @@ README.md      说明和部署教程
 | `/<短链>` | 原文。Content-Type 优先级：`?mime=` > `.<扩展名>` 的 mime > 上传文件名的 mime > `text/plain;charset=UTF-8` |
 | `/<短链>.<扩展名>` | 原文，扩展名改 Content-Type，如 `/abc123.json` 返回 `application/json`，`/abc123.md` 返回 `text/markdown` |
 | `/<短链>/<文件名>` | 原文，文件名里的扩展名同样改 Content-Type，如 `/abc123/数据.json` |
-| `?mime=<mime>` | 覆盖 Content-Type，如 `?mime=application/json`；格式不对、是文档类型（见下）时一律改成 `text/plain` |
+| `?mime=<mime>` | 覆盖 Content-Type，如 `?mime=application/json`；格式不对、是文档类型（见下）时一律返回 `text/plain` |
 | `?a` 或 `?download=1` | 强制下载（`Content-Disposition: attachment`），否则默认 inline；有文件名时加 `filename*=UTF-8''编码文件名` |
 | `?lang=<语言>` | 只在 `/d/` 显示页上有效：覆盖高亮语言；原文地址上 `?lang=` 不改变 Content-Type |
 | `/d/<短链>[.<扩展名>]` | 显示页：扩展名决定高亮语言，`?lang=` 可覆盖；页里有格式切换（纯文本 / 代码高亮 / Markdown 渲染 / 图片媒体预览 / 原文 / 下载），切换不刷新页面，`?format=xxx` 写进地址栏方便分享 |
@@ -128,7 +128,7 @@ README.md      说明和部署教程
 
 安全规则：
 
-- 文档类型（`text/html`、`text/xml`、`application/xml`、`text/xsl`、所有 `*/*+xml`，SVG 除外）和 m3u 播放列表类型（`audio/x-mpegurl` 等）在原文地址一律改成 `text/plain` 返回，原文地址永远不会渲染成网页。
+- 文档类型（`text/html`、`text/xml`、`application/xml`、`text/xsl`、所有 `*/*+xml`，SVG 除外）和 m3u 播放列表类型（`audio/x-mpegurl` 等）在原文地址一律按 `text/plain` 返回，原文地址永远不会渲染成网页。
 - SVG 保持 `image/svg+xml`，`<img>` 里能用；直接打开时同样走沙箱。
 - 原文响应一律带 `X-Content-Type-Options: nosniff`；非纯媒体（`image/*`、`audio/*`、`video/*`、`font/*`、`application/pdf` 除外，`+xml` 不算）一律带 `Content-Security-Policy: sandbox allow-scripts allow-forms allow-popups allow-modals`，在浏览器里渲染时跑在不透明源里，拿不到本站的 Cookie 和存储。
 
