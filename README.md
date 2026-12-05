@@ -39,7 +39,7 @@ wrangler.toml  Worker 配置：main="worker.js"，[assets] directory="./public"�
 
 ### 1. 先建 Telegram 机器人和群组（存内容用）
 
-内容存在 Telegram 里，KV 只存元数据。变量名按 tsy/newtu 那套固定，不要改：
+内容存在 Telegram 里，KV 只存元数据。
 
 1. 在 Telegram 里找 **@BotFather**，发 `/newbot`，按提示起名字，拿到 token（形如 `123456:ABC-DEF...`），这就是 `TG_BOT_TOKEN`。
 2. 新建一个群组（可以是只有你和机器人的群），把刚建的机器人加进群组。
@@ -140,7 +140,7 @@ KV 绑定和 `[vars]` 会随部署生效，Secret 必须手动配：
 ## Telegram 存储说明
 
 - 流程：创建时把内容（文本和文件一律当文件处理）用 Telegram Bot API `sendDocument` 发到配好的群组，拿到 `file_id` 和 `message_id`；KV（`PB`）只存元数据：短链、`tg_file_id`、`tg_message_id`、文件名、文件类型、大小、创建时间、过期时间、过期秒数、密码哈希、管理密钥哈希、`lang`、是否跳转。KV 用 `expirationTtl` 做过期。
-- 读取时：KV 查元数据 → `getFile` 拿 `file_path`（3 次重试，延迟 200/400/800ms，照 tsy 的做法）→ 从 `https://api.telegram.org/file/bot<token>/<file_path>` 流式取回，`Range` 请求头透传，支持断点续传；文本类内容读成文本供 `/a/`、`/d/` 渲染用。
+- 读取时：KV 查元数据 → `getFile` 拿 `file_path`（3 次重试，延迟 200/400/800ms）→ 从 `https://api.telegram.org/file/bot<token>/<file_path>` 流式取回，`Range` 请求头透传，支持断点续传；文本类内容读成文本供 `/a/`、`/d/` 渲染用。
 - 删除：只删 KV，TG 里的消息保留（没有 `file_id` 就访问不到）。
 - 更新：新内容重新 `sendDocument` 上传，拿到新 `file_id` 后更新 KV，旧 TG 消息保留。
 - 删了或过期后，TG 里的文件会成孤儿文件：没有 `file_id` 就访问不到，别人也拿不到内容。

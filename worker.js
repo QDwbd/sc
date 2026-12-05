@@ -201,7 +201,7 @@ function 基础地址(request, env) {
 // KV 记录（键：paste:<短链>）：{ 短链, 类型, tg_file_id, tg_message_id, 文件名, 文件类型, 大小,
 // 创建/最后修改/过期时间, 过期秒数, 密码哈希, 管理密钥哈希, 是否跳转, lang, highlightLanguage }
 // 类型：文本 / 文件 / 链接。
-// 变量名按 tsy/newtu 那套固定：TG_BOT_TOKEN、TG_CHAT_ID、PB、SITE_TITLE、DEPLOY_URL。
+// 变量名：TG_BOT_TOKEN、TG_CHAT_ID、PB、SITE_TITLE、DEPLOY_URL。
 function TG已配置(env) {
   return Boolean(env.TG_BOT_TOKEN && env.TG_CHAT_ID);
 }
@@ -252,7 +252,7 @@ async function 上传到Telegram(env, 数据, 文件名, 文件类型) {
   return { file_id: fileId, message_id: 结果.message_id };
 }
 
-// getFile 拿 file_path，3 次重试，延迟 200/400/800ms（照 tsy 的做法）
+// getFile 拿 file_path，3 次重试，延迟 200/400/800ms
 async function 获取TG文件路径(env, fileId) {
   const 延迟 = [200, 400, 800];
   let 最后错误 = null;
