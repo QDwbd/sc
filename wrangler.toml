@@ -1,15 +1,10 @@
 # AiMiの上传（QDwbd/sc）—— Cloudflare Worker 配置
-# [assets] 开 run_worker_first：Worker 先跑，带扩展名的原文地址（.json/.txt/.js 等）全部走到后端，不会被静态层拦截。
+# 单文件 Worker：前端静态文件嵌在 worker.js 里，不用 [assets]，整份代码贴到控制台就能用。
 # TG_BOT_TOKEN 是密钥，绝不能写进仓库，只在 Worker 后台 Secrets 里配（或 wrangler secret put）。
 
 name = "sc"
 main = "worker.js"
 compatibility_date = "2026-09-01"
-
-[assets]
-directory = "./public"
-binding = "ASSETS"
-run_worker_first = true
 
 [[kv_namespaces]]
 binding = "PB"

@@ -8,16 +8,11 @@
 ## 项目结构
 
 ```
-worker.js      后端入口（Cloudflare Worker）：静态分流 + 全部后端逻辑（后端只有这一份代码）
-public/
-  index.html   首页（创建：粘贴 / 拖文件 / 自定义短链 / 过期 / 密码 / 跳转）
-  app.js       首页逻辑
-  view.js      查看页 / 文章页 / 管理页逻辑（格式切换：纯文本/代码/Markdown/媒体预览）
-  style.css    全站样式
-wrangler.toml  Worker 配置：main="worker.js"，[assets] directory="./public"，run_worker_first=true
+worker.js      全部代码（单文件）：后端逻辑 + 前端静态文件（首页、查看页、样式、逻辑都嵌在里面）
+wrangler.toml  Worker 配置：main="worker.js"
 ```
 
-查看页 / 文章页 / 管理页的外壳由 `worker.js` 里的外壳页函数生成，内容由 `view.js` 调接口取。`run_worker_first=true`：Worker 先跑，所有请求（包括带扩展名的原文地址）都走到后端。`worker.js` 本身不在 `public/` 里，不会被当静态文件传上去，请求 `/worker.js` 会走到后端返回 404 JSON。
+查看页 / 文章页 / 管理页的外壳由 `worker.js` 里的外壳页函数生成，内容由嵌着的 `view.js` 调接口取。所有请求都走到 Worker 后端。请求 `/worker.js` 会返回 404 JSON。
 
 ## 功能
 
@@ -58,7 +53,7 @@ KV：`sc-pb`，id `dff3eb51ea094bf09e3e1e95d732d259`，见 `wrangler.toml`。
 
 **A. Workers Builds（Git 直连自动部署，推荐）：**打开 Cloudflare 控制台 → Workers → 创建 → 连接到 Git → 选仓库 **QDwbd/sc**，分支选主分支；构建命令留空，部署命令 `npx wrangler deploy`。保存后每次推代码都会自动重新部署。
 
-**B. 本地 wrangler deploy：**`wrangler login` 后在仓库根目录跑 `npx wrangler deploy`。`wrangler.toml` 里的 `[vars]`、`[[kv_namespaces]]`、`[assets]` 会随部署一起生效。
+**B. 本地 wrangler deploy：**`wrangler login` 后在仓库根目录跑 `npx wrangler deploy`。`wrangler.toml` 里的 `[vars]`、`[[kv_namespaces]]` 会随部署一起生效。
 
 Worker 名字是 `sc`，线上地址是 `https://sc.qingdeng-c12.workers.dev`。
 
@@ -103,7 +98,7 @@ KV 绑定和 `[vars]` 会随部署生效，Secret 必须手动配：
 
 | 地址 | 作用 |
 |---|---|
-| `/` | 首页（`public/index.html`） |
+| `/` | 首页 |
 | `/abc123` | 原文（GitHub raw 式）：浏览器和 curl 都直接返回原文内容本身，不套查看页外壳 |
 | `/raw/abc123` | 原文别名，和 `/abc123` 等价，永远返回原文 |
 | `/abc123.json`、`/abc123/文件名.json` | 原文，扩展名改 Content-Type（见“查看格式”） |
