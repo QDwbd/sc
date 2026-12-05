@@ -139,9 +139,9 @@ KV 绑定和 `[vars]` 会随部署生效，Secret 必须手动配：
 
 - 流程：创建时把内容（文本和文件一律当文件处理）用 Telegram Bot API `sendDocument` 发到配好的群组，拿到 `file_id` 和 `message_id`；KV（`PB`）只存元数据：短链、`tg_file_id`、`tg_message_id`、文件名、文件类型、大小、创建时间、过期时间、过期秒数、密码哈希、管理密钥哈希、`lang`、是否跳转。KV 用 `expirationTtl` 做过期。
 - 读取时：KV 查元数据 → `getFile` 拿 `file_path`（3 次重试，延迟 200/400/800ms，照 tsy 的做法）→ 从 `https://api.telegram.org/file/bot<token>/<file_path>` 流式取回，`Range` 请求头透传，支持断点续传；文本类内容读成文本供 `/a/`、`/d/` 渲染用。
-- 删除：删 KV，同时尽力调 `deleteMessage` 删 TG 消息（失败忽略，不阻塞删除返回）。
-- 更新：新内容重新 `sendDocument` 上传，拿到新 `file_id` 后更新 KV，旧 TG 消息尽力删除。
-- 过期后 TG 里的文件会成孤儿文件：KV 到期自动删，TG 那边删不掉（过期清理不经过本站代码时连 `deleteMessage` 也调不到），但没有 `file_id` 就访问不到，别人也拿不到内容。
+- 删除：只删 KV，TG 里的消息保留（没有 `file_id` 就访问不到）。
+- 更新：新内容重新 `sendDocument` 上传，拿到新 `file_id` 后更新 KV，旧 TG 消息保留。
+- 删了或过期后，TG 里的文件会成孤儿文件：没有 `file_id` 就访问不到，别人也拿不到内容。
 - 没配好 `TG_BOT_TOKEN` / `TG_CHAT_ID` 时创建返回 500“未配置 Telegram”；两个变量只从 `env` 取，代码和仓库里不写任何真实 token / 群组 ID。
 
 ## 接口说明

@@ -287,17 +287,6 @@ async function 取回TG文件响应(env, fileId, request) {
   return 响应;
 }
 
-async function 删除TG消息(env, messageId) {
-  if (!messageId || !TG已配置(env)) return;
-  try {
-    await fetch(`https://api.telegram.org/bot${env.TG_BOT_TOKEN}/deleteMessage`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ chat_id: env.TG_CHAT_ID, message_id: messageId }),
-    });
-  } catch (e) { console.error('删除 TG 消息失败（已忽略）:', e); }
-}
-
 async function 读取记录(env, 短链) {
   const 记录 = await env.PB.get('paste:' + 短链, 'json');
   if (!记录) return null;
@@ -313,9 +302,9 @@ async function 保存记录(env, 记录) {
   await env.PB.put('paste:' + 记录.短链, JSON.stringify(记录), { expirationTtl: 剩余秒数 });
 }
 
+// 删除只删 KV，TG 里的消息保留（没有 file_id 就访问不到）
 async function 删除记录(env, 记录) {
   await env.PB.delete('paste:' + 记录.短链);
-  if (记录.tg_message_id) await 删除TG消息(env, 记录.tg_message_id);
 }
 
 // 旧记录兼容：TG 改造前的内容存在 KV 的 内容 字段里（文本原文 / 文件 base64）
@@ -507,7 +496,6 @@ async function 处理更新(request, env, 记录, 管理密钥) {
   if (!TG已配置(env)) return 返回错误('未配置 Telegram，请在 Worker 后台配好 TG_BOT_TOKEN 和 TG_CHAT_ID', 500);
   const 过期秒数 = 解析过期秒数(输入.过期输入);
   const 现在 = Date.now();
-  const 旧消息 = 记录.tg_message_id;
   const 是否文本 = 输入.文本 !== null;
   const 待传数据 = 输入.数据 ? 输入.数据 : new TextEncoder().encode(输入.文本 || '');
   const 上传文件名 = 默认上传文件名(记录.短链, { ...输入, 文件名: 输入.文件名 || 记录.文件名 });
@@ -528,7 +516,6 @@ async function 处理更新(request, env, 记录, 管理密钥) {
   if (输入.访问密码) 记录.密码哈希 = await 求哈希(输入.访问密码);
   if (输入.高亮语言) { 记录.lang = 输入.高亮语言; 记录.highlightLanguage = 输入.高亮语言; }
   await 保存记录(env, 记录);
-  if (旧消息) await 删除TG消息(env, 旧消息);
   return 返回JSON(创建结果地址(request, env, 记录, 管理密钥, false));
 }
 
