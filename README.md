@@ -89,6 +89,12 @@ KV 绑定和 `[vars]` 会随部署生效，Secret 必须手动配：
 
 本地调试：`npx wrangler dev`，创建要先配好 `TG_BOT_TOKEN` 和 `TG_CHAT_ID`。
 
+## 后台管理
+
+`/admin`：输入后台密码登录后，列出所有没过期的内容（短链、名称、类型、大小、上传日期、过期时间），过期的不显示；每条可以直接删除。
+
+后台密码只放 Worker 后台 Secrets 里（`wrangler secret put ADMIN_PASSWORD`，或在控制台里配），不进仓库。
+
 ## 网址形式
 
 设部署地址为 `https://你的域名`，短链为 `abc123`：

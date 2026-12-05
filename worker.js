@@ -627,6 +627,110 @@ async function 处理原文(request, env, 记录, 解析, 地址, 是否HEAD) {
   return 返回原始内容(request, 记录, 内容响应, 解析, { 是否HEAD });
 }
 
+// ---------- 后台管理：/admin，只看没过期的内容 ----------
+// 登录凭据是 Worker Secret ADMIN_PASSWORD（绝不进仓库）；登录成功后发一个 7 天的 cookie，
+// 值是 SHA-256(密码 + ':admin')，每次请求都重新算一遍比对，不存服务端会话。
+function 后台令牌(env) {
+  if (!env.ADMIN_PASSWORD) return Promise.resolve('');
+  return 求哈希(String(env.ADMIN_PASSWORD) + ':admin');
+}
+
+async function 后台已登录(request, env) {
+  if (!env.ADMIN_PASSWORD) return false;
+  const cookie = request.headers.get('cookie') || '';
+  const 令牌 = (cookie.split(';').map((s) => s.trim()).find((s) => s.startsWith('admin=')) || '').slice(6);
+  if (!令牌) return false;
+  return 令牌 === await 后台令牌(env);
+}
+
+function 后台页(标题, env, 正文) {
+  return '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8">'
+    + '<meta name="viewport" content="width=device-width,initial-scale=1">'
+    + '<title>' + 转义网页字符(标题) + ' - ' + 转义网页字符(站点标题(env)) + '</title>'
+    + '<link rel="stylesheet" href="/style.css?v=2">'
+    + '<style>table{width:100%;border-collapse:collapse;font-size:13px}th,td{text-align:left;padding:8px 6px;border-bottom:1px solid #334155;vertical-align:top}th{color:#94a3b8}td{word-break:break-all}.删{padding:5px 10px;font-size:13px}</style></head>'
+    + '<body><div class="wrap">' + 正文 + '</div></body></html>';
+}
+
+function 格式化日期(时间戳) {
+  if (!时间戳) return '-';
+  return new Date(时间戳).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' });
+}
+
+function 格式化文件大小(字节数) {
+  const 大小 = Number(字节数) || 0;
+  if (大小 < 1024) return 大小 + ' 字节';
+  if (大小 < 1024 * 1024) return (大小 / 1024).toFixed(1) + ' KB';
+  return (大小 / 1024 / 1024).toFixed(2) + ' MB';
+}
+
+async function 列出未过期记录(env) {
+  const 全部 = [];
+  let 游标;
+  do {
+    const 页 = await env.PB.list({ prefix: 'paste:', limit: 1000, cursor: 游标 });
+    for (const 键 of 页.keys) {
+      const 记录 = await env.PB.get(键.name, 'json');
+      if (!记录) continue;
+      if (记录.过期时间 && 记录.过期时间 <= Date.now()) continue;
+      全部.push(记录);
+    }
+    游标 = 页.cursor;
+  } while (游标);
+  全部.sort((a, b) => (b.创建时间 || 0) - (a.创建时间 || 0));
+  return 全部;
+}
+
+async function 处理后台(request, env) {
+  const 地址 = new URL(request.url);
+  const 方法 = request.method.toUpperCase();
+  const 路径 = 地址.pathname.replace(/\/+$/, '') || '/';
+  if (!env.ADMIN_PASSWORD) return 返回错误('未配置后台密码', 500);
+
+  if (路径 === '/admin/logout') {
+    return new Response(null, { status: 302, headers: { location: '/admin', 'set-cookie': 'admin=; Path=/admin; Max-Age=0; HttpOnly; SameSite=Lax; Secure' } });
+  }
+
+  if (方法 === 'POST' && 路径 === '/admin') {
+    const 表单 = await request.formData().catch(() => null);
+    const 密码 = 表单 ? String(表单.get('password') || '') : '';
+    if (密码 && (await 求哈希(密码)) === (await 求哈希(String(env.ADMIN_PASSWORD)))) {
+      const 令牌 = await 后台令牌(env);
+      return new Response(null, { status: 302, headers: { location: '/admin', 'set-cookie': 'admin=' + 令牌 + '; Path=/admin; Max-Age=604800; HttpOnly; SameSite=Lax; Secure' } });
+    }
+    return new Response(后台页('后台登录', env, '<h1>后台登录</h1><p class="错误">密码错误，请重试</p><form method="post" action="/admin"><label>后台密码</label><input type="password" name="password" autofocus><div style="margin-top:14px"><button type="submit">登录</button></div></form>'), { status: 401, headers: { 'content-type': 'text/html; charset=utf-8' } });
+  }
+
+  if (方法 === 'POST' && 路径 === '/admin/delete') {
+    if (!(await 后台已登录(request, env))) return 返回错误('未登录', 401);
+    const 表单 = await request.formData().catch(() => null);
+    const 短链 = 表单 ? String(表单.get('短链') || '') : '';
+    const 记录 = 短链 ? await 读取记录(env, 短链) : null;
+    if (记录) await 删除记录(env, 记录);
+    return new Response(null, { status: 302, headers: { location: '/admin' } });
+  }
+
+  if (方法 !== 'GET' || 路径 !== '/admin') return 返回错误('不支持的方法', 405);
+  if (!(await 后台已登录(request, env))) {
+    return new Response(后台页('后台登录', env, '<h1>后台登录</h1><form method="post" action="/admin"><label>后台密码</label><input type="password" name="password" autofocus><div style="margin-top:14px"><button type="submit">登录</button></div></form>'), { headers: { 'content-type': 'text/html; charset=utf-8' } });
+  }
+  const 记录列表 = await 列出未过期记录(env);
+  const 行 = 记录列表.map((记录) => {
+    const 短链 = 记录.短链;
+    const 名称 = 记录.文件名 || 短链;
+    const 类型 = 记录.类型 || (记录.是否跳转 ? '链接' : '文本');
+    return '<tr><td><a href="/d/' + 转义网页字符(短链) + '">' + 转义网页字符(短链) + '</a><br><a href="/' + 转义网页字符(短链) + '">原文</a></td>'
+      + '<td>' + 转义网页字符(名称) + '</td><td>' + 转义网页字符(类型) + '</td>'
+      + '<td>' + 格式化文件大小(记录.大小) + '</td>'
+      + '<td>' + 格式化日期(记录.创建时间) + '</td><td>' + 格式化日期(记录.过期时间) + '</td>'
+      + '<td><form method="post" action="/admin/delete" onsubmit="return confirm(\'确定删除 ' + 转义网页字符(短链) + ' 吗？\')"><input type="hidden" name="短链" value="' + 转义网页字符(短链) + '"><button class="危险 删" type="submit">删除</button></form></td></tr>';
+  }).join('');
+  const 正文 = '<h1>后台管理</h1><p class="sub">未过期的内容 ' + 记录列表.length + ' 条（过期的不显示） · <a href="/admin/logout">退出登录</a></p>'
+    + '<div class="card"><table><tr><th>短链</th><th>名称</th><th>类型</th><th>大小</th><th>上传日期</th><th>过期时间</th><th>操作</th></tr>'
+    + (行 || '<tr><td colspan="7" class="提示">没有未过期的内容</td></tr>') + '</table></div>';
+  return new Response(后台页('后台管理', env, 正文), { headers: { 'content-type': 'text/html; charset=utf-8' } });
+}
+
 // ---------- 路由 ----------
 export async function 处理请求(request, env) {
     try {
@@ -645,6 +749,9 @@ export async function 处理请求(request, env) {
         return 返回JSON({ 成功: true, 默认过期秒数, 最长过期秒数: 7776000, 单次上传上限字节: 单次上传上限, 文本存入键值上限字节: 文本存入键值上限, 过期选项, 常用高亮语言, 跳转内容上限字节: 跳转内容上限, telegramConfigured: TG已配置(env), telegram配置: TG已配置(env) });
       }
       if (路径 === '/api/paste' && 方法 === 'POST') return await 处理创建(request, env);
+
+      // 后台管理 /admin：只看没过期的内容（在通用短链解析之前拦截，/admin 不能当成短链）
+      if (段[0] === 'admin') return await 处理后台(request, env);
 
       // /api/paste/<短链>：元数据 / 更新 / 删除（管理密钥放 ?admin= 或 x-admin-key 请求头）
       if (段[0] === 'api' && 段[1] === 'paste' && 段[2]) {
