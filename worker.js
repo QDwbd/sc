@@ -710,6 +710,18 @@ async function 处理后台(request, env) {
     return new Response(null, { status: 302, headers: { location: '/qing' } });
   }
 
+  // 删除选中：表单里多个同名 选中 字段
+  if (方法 === 'POST' && 路径 === '/qing/delete-selected') {
+    if (!(await 后台已登录(request, env))) return 返回错误('未登录', 401);
+    const 表单 = await request.formData().catch(() => null);
+    const 选中 = 表单 ? 表单.getAll('选中') : [];
+    for (const 短链 of 选中) {
+      const 记录 = await 读取记录(env, String(短链));
+      if (记录) { try { await 删除记录(env, 记录); } catch {} }
+    }
+    return 返回JSON({ 成功: true, 已删除: 选中.length });
+  }
+
   if (方法 !== 'GET' || 路径 !== '/qing') return 返回错误('不支持的方法', 405);
   if (!(await 后台已登录(request, env))) {
     return new Response(后台页('后台登录', env, '<h1>后台登录</h1><form method="post" action="/qing"><label>后台密码</label><input type="password" name="password" autofocus><div style="margin-top:14px"><button type="submit">登录</button></div></form>'), { headers: { 'content-type': 'text/html; charset=utf-8' } });
@@ -719,15 +731,17 @@ async function 处理后台(request, env) {
     const 短链 = 记录.短链;
     const 名称 = 记录.文件名 || 短链;
     const 类型 = 记录.类型 || (记录.是否跳转 ? '链接' : '文本');
-    return '<tr><td><a href="/d/' + 转义网页字符(短链) + '">' + 转义网页字符(短链) + '</a><br><a href="/' + 转义网页字符(短链) + '">原文</a></td>'
+    return '<tr><td><input type="checkbox" class="选" value="' + 转义网页字符(短链) + '"></td><td><a href="/d/' + 转义网页字符(短链) + '">' + 转义网页字符(短链) + '</a><br><a href="/' + 转义网页字符(短链) + '">原文</a></td>'
       + '<td>' + 转义网页字符(名称) + '</td><td>' + 转义网页字符(类型) + '</td>'
       + '<td>' + 格式化文件大小(记录.大小) + '</td>'
       + '<td>' + 格式化日期(记录.创建时间) + '</td><td>' + 格式化日期(记录.过期时间) + '</td>'
       + '<td><form method="post" action="/qing/delete" onsubmit="return confirm(\'确定删除 ' + 转义网页字符(短链) + ' 吗？\')"><input type="hidden" name="短链" value="' + 转义网页字符(短链) + '"><button class="危险 删" type="submit">删除</button></form></td></tr>';
   }).join('');
   const 正文 = '<h1>后台管理</h1><p class="sub">未过期的内容 ' + 记录列表.length + ' 条（过期的不显示） · <a href="/qing/logout">退出登录</a></p>'
-    + '<div class="card"><table><tr><th>短链</th><th>名称</th><th>类型</th><th>大小</th><th>上传日期</th><th>过期时间</th><th>操作</th></tr>'
-    + (行 || '<tr><td colspan="7" class="提示">没有未过期的内容</td></tr>') + '</table></div>';
+    + '<div style="margin-bottom:14px"><button class="危险" type="button" onclick="删除选中()">删除选中</button></div>'
+    + '<div class="card"><table><tr><th><input type="checkbox" title="全选" onclick="document.querySelectorAll(\'.选\').forEach(c=>c.checked=this.checked)"></th><th>短链</th><th>名称</th><th>类型</th><th>大小</th><th>上传日期</th><th>过期时间</th><th>操作</th></tr>'
+    + (行 || '<tr><td colspan="8" class="提示">没有未过期的内容</td></tr>') + '</table></div>'
+    + '<script>async function 删除选中(){const 选中的=[...document.querySelectorAll(".选:checked")].map(c=>c.value);if(!选中的.length){alert("先勾选要删除的内容");return}if(!confirm("确定删除选中的 "+选中的.length+" 条吗？此操作不可恢复。"))return;const 数据=new FormData();选中的.forEach(s=>数据.append("选中",s));await fetch("/qing/delete-selected",{method:"POST",body:数据,credentials:"same-origin"});location.reload()}</script>';
   return new Response(后台页('后台管理', env, 正文), { headers: { 'content-type': 'text/html; charset=utf-8' } });
 }
 
