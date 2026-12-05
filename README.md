@@ -9,7 +9,7 @@
 
 ```
 worker.js      全部代码（单文件）：后端逻辑 + 前端静态文件（首页、查看页、样式、逻辑都嵌在里面）
-wrangler.toml  Worker 配置：main="worker.js"
+README.md      说明和部署教程
 ```
 
 查看页 / 文章页 / 管理页的外壳由 `worker.js` 里的外壳页函数生成，内容由嵌着的 `view.js` 调接口取。所有请求都走到 Worker 后端。请求 `/worker.js` 会返回 404 JSON。
@@ -30,7 +30,9 @@ wrangler.toml  Worker 配置：main="worker.js"
 | 原文多格式 | 原文地址直接返回原文（GitHub raw 式），支持 `.<扩展名>`、`/短链/文件名`、`?mime=`、`?a` 下载，见下文“查看格式” |
 | 命令行 | 支持 `curl` 创建、读取、更新、删除，见下文 |
 
-## 部署（Cloudflare Workers）
+## 部署（Cloudflare 网页版，不用命令行）
+
+只需要一个文件：`worker.js`。整个粘贴板都在这一个文件里，贴到控制台就能用。
 
 ### 1. 先建 Telegram 机器人和群组（存内容用）
 
@@ -39,58 +41,56 @@ wrangler.toml  Worker 配置：main="worker.js"
 1. 在 Telegram 里找 **@BotFather**，发 `/newbot`，按提示起名字，拿到 token（形如 `123456:ABC-DEF...`），这就是 `TG_BOT_TOKEN`。
 2. 新建一个群组（可以是只有你和机器人的群），把刚建的机器人加进群组。
 3. 在群里发一条消息，然后在浏览器打开 `https://api.telegram.org/bot<TG_BOT_TOKEN>/getUpdates`，在返回的 JSON 里找 `chat.id`（群组 ID，形如 `-100xxxxxxxxxx`），这就是 `TG_CHAT_ID`。
-4. token 和群组 ID 都不要写进仓库、不要发给别人；token 只放在 Worker 后台 Secrets 里（`wrangler secret put TG_BOT_TOKEN`，或在控制台里配）。
+4. token 和群组 ID 都不要写进仓库、不要发给别人；token 只放在 Worker 后台 Secrets 里。
 
 ### 2. 再建 KV（存元数据用）
 
-```bash
-npx wrangler kv namespace create PB
-```
+控制台 → 存储和数据库 → KV → 创建命名空间，名字填 `sc-pb`，创建。
 
-KV：`sc-pb`，id `dff3eb51ea094bf09e3e1e95d732d259`，见 `wrangler.toml`。
+### 3. 创建 Worker 并贴代码
 
-### 3. 创建 Worker 并部署（二选一）
+1. 控制台 → Workers → 创建 → 选 Hello World 模板，名字填 `sc`，部署。
+2. 打开刚建好的 Worker，点「编辑代码」，把默认代码全删掉，把 `worker.js` 的全部内容贴进去，点「部署」。
 
-**A. Workers Builds（Git 直连自动部署，推荐）：**打开 Cloudflare 控制台 → Workers → 创建 → 连接到 Git → 选仓库 **QDwbd/sc**，分支选主分支；构建命令留空，部署命令 `npx wrangler deploy`。保存后每次推代码都会自动重新部署。
+### 4. 绑 KV、配变量和密钥
 
-**B. 本地 wrangler deploy：**`wrangler login` 后在仓库根目录跑 `npx wrangler deploy`。`wrangler.toml` 里的 `[vars]`、`[[kv_namespaces]]` 会随部署一起生效。
+打开 Worker → 设置：
 
-Worker 名字是 `sc`，线上地址是 `https://sc.qingdeng-c12.workers.dev`。
+**绑定 KV：**「绑定」→ 添加 → KV 命名空间，变量名填 `PB`，命名空间选 `sc-pb`，保存。
 
-### 4. 在 Worker 后台绑 KV、配 Telegram 变量
+**普通变量：**「变量」→ 添加变量：
 
-KV 绑定和 `[vars]` 会随部署生效，Secret 必须手动配：
+| 变量名 | 值 |
+|---|---|
+| `TG_CHAT_ID` | 群组 ID，例如 `-100xxxxxxxxxx` |
+| `SITE_TITLE` | 站点标题，例如 `AiMiの上传` |
+| `DEFAULT_EXPIRY_SECONDS` | 默认过期时间（秒），`604800`（7 天） |
+| `ADMIN_PATH` | 后台管理地址（不带斜杠），默认 `qing`，访问地址就是 `/qing`；改了就换地址 |
 
-控制台 → Workers → `sc` → 设置 → 绑定，添加：
+**密钥（加密）：**「变量」→ 添加 Secret：
 
-| 变量名 | 类型 | 值 |
-|---|---|---|
-| `PB` | KV 命名空间 | 上面建好的 sc-pb |
+| 变量名 | 值 |
+|---|---|
+| `TG_BOT_TOKEN` | @BotFather 拿到的机器人 token |
+| `ADMIN_PASSWORD` | 后台登录密码，自己定 |
 
-控制台 → Workers → `sc` → 设置 → 变量，添加：
+配好后点「部署」让配置生效。
 
-| 变量名 | 类型 | 值 |
-|---|---|---|
-| `TG_BOT_TOKEN` | Secret（加密） | @BotFather 拿到的机器人 token |
-| `TG_CHAT_ID` | 变量（普通） | 群组 ID，例如 `-100xxxxxxxxxx` |
-| `SITE_TITLE` | 变量（可选） | 站点标题，默认“AiMiの上传” |
-| `DEPLOY_URL` | 变量（可选） | 部署地址，不填则用当前请求的域名 |
-| `ADMIN_PATH` | 变量（普通） | 后台管理地址（不带斜杠），默认 `qing`，访问地址就是 `/qing`；改了就换地址 |
-| `ADMIN_PASSWORD` | Secret（加密） | 后台登录密码 |
-
-没绑 KV 或没配 `TG_BOT_TOKEN` / `TG_CHAT_ID`，创建会失败（未配置 Telegram，500）；配完重新部署一次即可。
+没绑 KV 或没配 `TG_BOT_TOKEN` / `TG_CHAT_ID`，创建会失败（未配置 Telegram，500）。
 
 ### 5. 绑自定义域名（可选）
 
 控制台 → Workers → `sc` → 设置 → 域 → 添加自定义域，填你的域名并按提示解析。没域名也可以先用 `https://sc.qingdeng-c12.workers.dev` 访问。
 
-本地调试：`npx wrangler dev`，创建要先配好 `TG_BOT_TOKEN` 和 `TG_CHAT_ID`。
+### 6. 测试
+
+打开 `https://sc.qingdeng-c12.workers.dev`，粘贴一段文字点创建，能生成短链接、能打开原文，就是成功了。
 
 ## 后台管理
 
 后台地址是 `/qing`：输入后台密码登录后，列出所有没过期的内容（短链、名称、类型、大小、上传日期、过期时间），过期的不显示；每条可以直接删除，也可以勾选一条或多条（表头复选框全选）后点“删除选中”批量删。
 
-地址和密码都走变量：`ADMIN_PATH`（`wrangler.toml` 的 `[vars]` 里，默认 `qing`，改了就换地址）、`ADMIN_PASSWORD`（Worker 后台 Secrets，`wrangler secret put ADMIN_PASSWORD`，或在控制台里配），都不进仓库。
+地址和密码都走变量：`ADMIN_PATH`（Worker 后台「变量」里，默认 `qing`，改了就换地址）、`ADMIN_PASSWORD`（Worker 后台 Secrets），都不进仓库。
 
 ## 网址形式
 
